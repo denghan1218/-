@@ -1,5 +1,6 @@
 /* 自动化验收脚本：注入到成品 HTML 之后运行，结果写入 #test-out */
 const R = [];
+window.addEventListener("error", e => R.push("FAIL · JS 错误 :: " + e.message + " @" + e.lineno));
 const ok = (n, c, extra) => R.push((c ? "PASS" : "FAIL") + " · " + n + (extra ? " :: " + extra : ""));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const q = s => document.querySelector(s);
@@ -54,27 +55,33 @@ const submit = () => q("#login-form").dispatchEvent(new Event("submit", {cancela
     S.view = "table"; render(); renderRows(); await sleep(30);
     openTask(tgt.id); await sleep(60);
     ok("管理员看到开始时间输入", !!q("#m-start"));
-    ok("管理员看到负责人下拉", !!q("#m-owner"));
-    ok("负责人下拉含全部人员", qa("#m-owner option").length >= 12);
+    ok("管理员看到负责组下拉", !!q("#m-ogrp") && !!q("#m-oname"));
+    ok("负责组下拉含 11 个组", qa("#m-ogrp option").length === 12);
     q("#m-start").value = "2027-05-17";
     q("#m-save").click(); await sleep(80);
     ok("改开始时间后月份重算", tgt.month === 5 && tgt.week === weekOfMonth(new Date("2027-05-17T00:00:00")), `m=${tgt.month} w=${tgt.week}`);
     ok("改开始写入记录", S.audit.some(a => a.act === "改开始时间"));
 
     openTask(tgt.id); await sleep(60);
-    q("#m-owner").value = "硬件组";
+    q("#m-ogrp").value = "硬件";
+    q("#m-ogrp").dispatchEvent(new Event("change"));
+    await sleep(30);
+    q("#m-oname").value = "王工";
     q("#m-save").click(); await sleep(80);
-    ok("管理员可分配给他人", tgt.owner === "硬件组");
+    ok("管理员可分配到组 + 人", tgt.ownerGrp === "硬件" && tgt.ownerName === "王工", ownerText(tgt));
 
     const n0 = S.tasks.length;
     q("[data-new-task]").click(); await sleep(60);
     q("#nt-task").value = "临时任务：ECAP 阈值复测";
     q("#nt-start").value = "2027-06-07";
-    q("#nt-owner").value = "Alex";
+    q("#nt-ogrp").value = "闭环算法";
+    q("#nt-ogrp").dispatchEvent(new Event("change"));
+    await sleep(20);
+    q("#nt-oname").value = "孙工";
     q("#nt-save").click(); await sleep(90);
     ok("管理员新增任务成功", S.tasks.length === n0 + 1);
     const created = S.tasks[S.tasks.length - 1];
-    ok("新增任务可指派给任何人", created.owner === "Alex", created.owner);
+    ok("新增任务可指派到组 + 人", created.ownerGrp === "闭环算法" && created.ownerName === "孙工", ownerText(created));
     ok("新增任务按月周落位", created.month === 6 && created.week === weekOfMonth(new Date("2027-06-07T00:00:00")), `m=${created.month} w=${created.week}`);
     ok("新增任务写入记录", S.audit.some(a => a.act === "新增任务"));
 
@@ -83,10 +90,10 @@ const submit = () => q("#login-form").dispatchEvent(new Event("submit", {cancela
     q("#lg-u").value = "hw"; q("#lg-p").value = "123456"; submit(); await sleep(120);
     ok("工程师登录", ME && ME.name === "硬件组");
     S.view = "table"; render(); renderRows(); await sleep(40);
-    const ownTask = S.tasks.find(t => t.owner === ME.name);
+    const ownTask = S.tasks.find(t => t.ownerGrp === ME.group);
     openTask(ownTask.id); await sleep(60);
     ok("工程师看不到开始时间输入", !q("#m-start"));
-    ok("工程师看不到负责人下拉", !q("#m-owner"));
+    ok("工程师看不到负责组/负责人", !q("#m-ogrp") && !q("#m-oname"));
     q("[data-close]").click(); await sleep(40);
     const m0 = S.tasks.length;
     q("[data-new-task]").click(); await sleep(60);
@@ -95,7 +102,7 @@ const submit = () => q("#login-form").dispatchEvent(new Event("submit", {cancela
     q("#nt-save").click(); await sleep(90);
     const myTask = S.tasks[S.tasks.length - 1];
     ok("工程师新增任务成功", S.tasks.length === m0 + 1);
-    ok("工程师新增只能给自己", myTask.owner === "硬件组", myTask.owner);
+    ok("工程师新增只能给本组", myTask.ownerGrp === "硬件", myTask.ownerGrp);
 
     S.view = "gantt"; render(); await sleep(60);
     ok("甘特标出延误对象", qa(".late-dot").length > 0);
@@ -122,7 +129,7 @@ const submit = () => q("#login-form").dispatchEvent(new Event("submit", {cancela
     const cid = Number(cb.dataset.claim);
     cb.click(); await sleep(80);
     const ct = S.tasks.find(t => t.id === cid);
-    ok("领取后负责人为自己", ct.owner === "硬件组", ct.owner);
+    ok("领取后负责组为本组", ct.ownerGrp === "硬件", ct.ownerGrp);
     ok("领取后状态变进行中", ct.status === "进行中");
     ok("领取写入操作记录", S.audit[0].act === "领取任务");
 
@@ -151,9 +158,67 @@ const submit = () => q("#login-form").dispatchEvent(new Event("submit", {cancela
   } catch (err) {
     R.push("FAIL · 运行异常 :: " + err.message);
   }
+  await runK();
   const out = document.createElement("pre");
   out.id = "test-out";
   out.textContent = "TESTRESULT\n" + R.join("\n") + "\nEND";
   document.body.appendChild(out);
   document.title = "TESTS " + (R.some(x => x.startsWith("FAIL")) ? "FAIL" : "PASS");
+  window.__MAIN_DONE = true;
 })();
+
+/* ============ K 注册 / 改密 / 弹窗取消 / 编辑 ============ */
+async function runK(){
+  try{
+    /* 退出回到登录页 */
+    clearSession(); showLogin(); await sleep(80);
+    ok("退出后显示登录页", !!q("#login-form"));
+    ok("登录页有注册入口", !!q("#lg-to-reg"));
+
+    /* 注册 */
+    q("#lg-to-reg").click(); await sleep(60);
+    ok("注册表单有姓名/部门/账号", !!q("#rg-name") && !!q("#rg-dept") && !!q("#rg-u"));
+    ok("部门下拉覆盖 11 个组", qa("#rg-dept option").length === 11, String(qa("#rg-dept option").length));
+    q("#rg-name").value = "王小明";
+    q("#rg-dept").value = "闭环算法";
+    q("#rg-u").value = "wangxm";
+    q("#reg-form").dispatchEvent(new Event("submit"));
+    await sleep(120);
+    ok("注册后自动登录", !!ME && ME.u === "wangxm", ME && ME.u);
+    ok("新账号角色为工程师", ME.role === "member");
+    ok("新账号部门正确", ME.group === "闭环算法", ME.group);
+    const acc = S.users.find(u=>u.u==="wangxm");
+    ok("新账号初始口令为 123456", acc && acc.pw === hash("123456"));
+
+    /* 改密 */
+    q("[data-pwd]").click(); await sleep(60);
+    ok("有改密入口", !!q("#pw-old"));
+    q("#pw-old").value = "123456"; q("#pw-new").value = "abc888"; q("#pw-new2").value = "abc888";
+    q("#pw-save").click(); await sleep(80);
+    ok("改密生效", pwOf(acc) === hash("abc888"));
+    clearSession(); showLogin(); await sleep(80);
+    q("#lg-u").value = "wangxm"; q("#lg-p").value = "abc888";
+    q("#login-form").dispatchEvent(new Event("submit")); await sleep(120);
+    ok("新密码可登录", !!ME && ME.u === "wangxm", ME && ME.u);
+
+    /* 弹窗取消（曾经的 bug） */
+    openTask(S.tasks[0].id); await sleep(60);
+    const cancel = q(".dialog [data-close]");
+    ok("弹窗有取消按钮", !!cancel);
+    cancel.click(); await sleep(60);
+    ok("点取消能关闭弹窗", !q("#modal-root .overlay"));
+
+    /* 管理员编辑任务内容 */
+    clearSession(); showLogin(); await sleep(80);
+    q("#lg-u").value = "sarah"; q("#lg-p").value = "123456";
+    q("#login-form").dispatchEvent(new Event("submit")); await sleep(120);
+    const t = S.tasks[0];
+    openTask(t.id); await sleep(60);
+    ok("管理员可编辑任务内容", !!q("#m-task") && !!q("#m-deliv") && !!q("#m-dep"));
+    q("#m-task").value = "改写后的任务标题";
+    q("#m-deliv").value = "改写后的交付物";
+    q("#m-save").click(); await sleep(80);
+    ok("任务内容已保存", t.task === "改写后的任务标题" && t.deliv === "改写后的交付物", t.task);
+    ok("编辑写入操作记录", S.audit.some(r=>r.act==="改任务内容"), "");
+  }catch(e){ R.push("FAIL · K 组运行异常 :: " + (e && e.message)); }
+}
