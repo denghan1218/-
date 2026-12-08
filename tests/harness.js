@@ -1,0 +1,110 @@
+/* 自动化验收脚本：注入到成品 HTML 之后运行，结果写入 #test-out */
+const R = [];
+const ok = (n, c, extra) => R.push((c ? "PASS" : "FAIL") + " · " + n + (extra ? " :: " + extra : ""));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const q = s => document.querySelector(s);
+const qa = s => Array.from(document.querySelectorAll(s));
+const submit = () => q("#login-form").dispatchEvent(new Event("submit", {cancelable:true, bubbles:true}));
+
+(async () => {
+  try {
+    /* A 登录门 */
+    ok("未登录时显示登录页", !!q("#login-root .login-card"));
+    ok("未登录时不渲染业务内容", q("#view").innerHTML.trim() === "");
+
+    q("#lg-u").value = "ceo"; q("#lg-p").value = "wrong"; submit(); await sleep(60);
+    ok("错误口令被拒绝", (q("#lg-err").textContent || "").includes("不正确"));
+
+    q("#lg-u").value = "ceo"; q("#lg-p").value = "123456"; submit(); await sleep(120);
+    ok("CEO 登录成功", !!q("#me .minfo b") && q("#me .minfo b").textContent === "张总");
+    ok("登录层已隐藏", q("#login-root").hidden === true);
+    ok("身份为管理员", isAdmin());
+    ok("概览 KPI 共 7 项", qa(".kpis .kpi").length === 7, "n=" + qa(".kpis .kpi").length);
+
+    /* B 延误 */
+    S.refDate = "2027-09-15"; S.view = "dash"; render(); await sleep(60);
+    const late = delayedTasks();
+    ok("延误任务被识别", late.length > 0, "count=" + late.length);
+    ok("概览出现延误提示条", !!q(".late-band"));
+    ok("概览有「延误」指标", qa(".kpi").some(k => k.textContent.includes("延误")));
+    ok("延误项按拖期排序", delayedTasks()[0].month <= delayedTasks()[late.length-1].month);
+
+    /* C 本月（跟随时间 + 按周） */
+    S.view = "month"; render(); await sleep(60);
+    ok("本月跟随参考时间", q(".mh-title").textContent.includes("2027 年 9 月"));
+    ok("本月按周拆分", qa(".week").length >= 4, "weeks=" + qa(".week").length);
+    ok("当前周高亮唯一", qa(".week.is-now").length === 1);
+    S.refDate = "2026-12-01"; render(); await sleep(60);
+    ok("计划未开始时有提示", q(".mh-title").textContent.includes("尚未开始"));
+    S.refDate = "2028-02-10"; render(); await sleep(60);
+    ok("计划结束后有提示", q(".mh-title").textContent.includes("收尾"));
+
+    /* D 看板 / 表格 / 甘特 延误呈现 */
+    S.refDate = "2027-09-15"; S.view = "board"; S.month = 9; render(); await sleep(60);
+    ok("看板卡片标注延误", qa(".card.late").length > 0);
+    ok("看板月份标出延误", qa(".mchip.has-late").length > 0);
+
+    S.view = "table"; render(); await sleep(40); renderRows(); await sleep(30);
+    ok("清单出现延误行", qa("tr.row-late").length > 0);
+    ok("管理员可改全部任务", qa("[data-task-status]").length === filteredTasks().length, qa("[data-task-status]").length + "/" + filteredTasks().length);
+
+    S.view = "gantt"; render(); await sleep(60);
+    ok("甘特标出延误对象", qa(".late-dot").length > 0);
+
+    /* E 管理员改动 → 操作记录 */
+    S.view = "table"; render(); renderRows(); await sleep(40);
+    const sel = q("[data-task-status]");
+    const tid = Number(sel.dataset.taskStatus);
+    sel.value = "进行中"; sel.dispatchEvent(new Event("change", {bubbles:true})); await sleep(60);
+    ok("改状态写入操作记录", S.audit[0].act === "改状态" && String(S.audit[0].target) === String(tid));
+    S.view = "log"; render(); await sleep(50);
+    ok("记录页有内容", qa(".log-row").length > 0);
+
+    /* F 退出 → 工程师 */
+    q("[data-logout]").click(); await sleep(80);
+    ok("退出后回到登录页", !!q("#login-root .login-card"));
+    q("#lg-u").value = "hw"; q("#lg-p").value = "123456"; submit(); await sleep(120);
+    ok("工程师登录成功", ME.role === "member" && ME.name === "硬件组");
+
+    /* G 领取任务 */
+    S.refDate = "2027-01-10"; S.view = "month"; render(); await sleep(60);
+    const cb = q("[data-claim]");
+    ok("有可领取的任务", !!cb);
+    const cid = Number(cb.dataset.claim);
+    cb.click(); await sleep(80);
+    const ct = S.tasks.find(t => t.id === cid);
+    ok("领取后负责人为自己", ct.owner === "硬件组", ct.owner);
+    ok("领取后状态变进行中", ct.status === "进行中");
+    ok("领取写入操作记录", S.audit[0].act === "领取任务");
+
+    /* H 权限边界 */
+    S.view = "table"; render(); renderRows(); await sleep(40);
+    const mine = filteredTasks().filter(t => canEditTask(t)).length;
+    ok("工程师只能编辑自己的任务", qa("[data-task-status]").length === mine && mine > 0, "editable=" + mine);
+    ok("他人任务显示为只读", qa("table.tbl .pill").length > 0);
+    S.view = "accept"; render(); await sleep(40);
+    ok("工程师不能改验收", qa("[data-mile-status]").length === 0);
+    S.view = "parts"; render(); await sleep(40);
+    ok("工程师不能改配件", qa("[data-part-status]").length === 0);
+    S.view = "risk"; render(); await sleep(40);
+    ok("工程师不能改风险", qa("[data-risk-status]").length === 0);
+
+    /* I 游客 */
+    q("[data-logout]").click(); await sleep(60);
+    q("#lg-guest").click(); await sleep(110);
+    ok("游客可进入", ME.role === "guest");
+    S.view = "table"; render(); renderRows(); await sleep(40);
+    ok("游客只读（无状态下拉）", qa("[data-task-status]").length === 0);
+    ok("游客无领取按钮", qa("[data-claim]").length === 0);
+    S.view = "month"; render(); await sleep(40);
+    ok("游客本月视图可看", qa(".week").length >= 4);
+    ok("任务带周次字段", S.tasks[0].week >= 1 && S.tasks[0].week <= 5, "w=" + S.tasks[0].week);
+  } catch (err) {
+    R.push("FAIL · 运行异常 :: " + err.message);
+  }
+  const out = document.createElement("pre");
+  out.id = "test-out";
+  out.textContent = "TESTRESULT\n" + R.join("\n") + "\nEND";
+  document.body.appendChild(out);
+  document.title = "TESTS " + (R.some(x => x.startsWith("FAIL")) ? "FAIL" : "PASS");
+})();
