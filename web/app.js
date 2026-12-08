@@ -58,7 +58,7 @@ const canManage   = () => isAdmin();          /* 里程碑 / 配件 / 风险 = �
 let S = hydrate();
 
 function hydrate(){
-  const tasks = DATA.tasks.map(t => ({...t, status:"未开始", owner:"", done:"", note:"", week:t.week||1, by:"", at:""}));
+  const tasks = DATA.tasks.map(t => ({...t, status:"未开始", owner:"", done:"", note:"", week:t.week||1, start:t.start||"", by:"", at:""}));
   const miles = DATA.miles.map(m => ({...m, status:"未开始"}));
   const parts = DATA.parts.map(p => ({...p, status:"未启动"}));
   const risks = DATA.risks.map(r => ({...r, status:"监控中"}));
@@ -70,7 +70,7 @@ function hydrate(){
       const mt = new Map(tasks.map(x=>[x.id,x]));
       (raw.tasks||[]).forEach(r => { const t = mt.get(r.id); if(t){
         t.status=r.status||t.status; t.owner=r.owner||""; t.done=r.done||"";
-        t.note=r.note||""; t.week=r.week||t.week; t.by=r.by||""; t.at=r.at||"";
+        t.note=r.note||""; t.week=r.week||t.week; t.start=r.start||t.start; t.by=r.by||""; t.at=r.at||"";
       }});
       const mm = new Map(miles.map(x=>[x.id,x]));
       (raw.miles||[]).forEach(r => { const m = mm.get(r.id); if(m) m.status=r.status||m.status; });
@@ -90,7 +90,7 @@ function persist(){
   try{
     localStorage.setItem(STORE, JSON.stringify({
       month:S.month, refDate:S.refDate,
-      tasks:S.tasks.map(t=>({id:t.id,status:t.status,owner:t.owner,done:t.done,note:t.note,week:t.week,by:t.by,at:t.at})),
+      tasks:S.tasks.map(t=>({id:t.id,status:t.status,owner:t.owner,done:t.done,note:t.note,week:t.week,start:t.start,month:t.month,by:t.by,at:t.at})),
       miles:S.miles.map(m=>({id:m.id,status:m.status})),
       parts:S.parts.map(p=>({id:p.id,status:p.status})),
       risks:S.risks.map(r=>({id:r.id,status:r.status})),
@@ -140,6 +140,23 @@ function weekOfMonth(d){
   return Math.min(5, Math.floor((d.getDate() + offset - 1) / 7) + 1);
 }
 function planWeek(){ return weekOfMonth(refDay()); }
+const fmtDate = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+function startOf(t){
+  if (t.start) return new Date(t.start + "T00:00:00");
+  return new Date(YEAR, (t.month || 1) - 1, Math.min(28, 1 + ((t.week || 1) - 1) * 7));
+}
+function applyStart(t, iso){
+  const d = new Date(iso + "T00:00:00");
+  if (isNaN(d)) return false;
+  t.start = iso; t.month = d.getMonth() + 1; t.week = weekOfMonth(d);
+  return true;
+}
+function nextId(){ return S.tasks.reduce((m, t) => Math.max(m, Number(t.id) || 0), 0) + 1; }
+function people(){
+  const names = DATA.users.map(u => u.name);
+  S.tasks.forEach(t => { if (t.owner && !names.includes(t.owner)) names.push(t.owner); });
+  return names;
+}
 function isDelayed(t){
   const pi = planIdx();
   if (t.status === "已完成" || pi === 0) return false;
@@ -216,7 +233,7 @@ function loginHtml(){
       <h1>登录</h1>
       <p class="login-sub">用管理员分配的账号登录，系统会记录每一步是谁改的。<br>只看不改，可以直接用游客身份进入。</p>
       <form id="login-form" autocomplete="off">
-        <label>账号<input id="lg-u" placeholder="例如 ceo / cto / hw" spellcheck="false" autocomplete="username"></label>
+        <label>账号<input id="lg-u" placeholder="例如 sarah / alex / hw" spellcheck="false" autocomplete="username"></label>
         <label>口令<input id="lg-p" type="password" placeholder="初始口令 123456" autocomplete="current-password"></label>
         <div class="login-err" id="lg-err"></div>
         <button class="btn login-submit" type="submit">登录</button>
@@ -225,7 +242,7 @@ function loginHtml(){
       <details class="login-acc">
         <summary>查看可用账号</summary>
         <ul>${list}</ul>
-        <div class="login-tip">初始口令均为 <code>123456</code>；管理员为 CEO 与研发总监，可全局修改；工程师登录后可领取任务、只改自己负责的任务。</div>
+        <div class="login-tip">初始口令均为 <code>123456</code>；CEO（sarah）与研发总监（alex）为管理员，可全局修改；工程师登录后可领取任务、只改自己负责的任务。</div>
       </details>
       <div class="login-foot">本地轻量登录：仅用于区分操作人、生成操作记录；数据仍保存在本机浏览器，不作为账号安全机制。</div>
     </div>
@@ -525,6 +542,7 @@ function viewBoard(){
       <div class="date"><b>${YEAR} 年 ${mon} 月</b> ｜ 计划 ${list.length} 项 · 已完成 ${done}</div>
       <div class="prog"><div class="track"><i style="width:${p}%"></i></div></div>
       <div class="date">${p}%</div>
+      ${isGuest()?"":`<button class="btn tiny new-task" data-new-task>＋ 新增任务</button>`}
     </div>
     <div class="mchips">${chips}</div>
     <div class="note-line">${isGuest()? "游客模式：只能浏览，不能拖动卡片。" : canManage()? "拖拽卡片到另一列即可改状态；手机端点开卡片修改。" : "拖拽自己的卡片可改状态；别人的任务只能看。"} 月份切换只影响看板，数据全局共用。</div>
@@ -634,7 +652,7 @@ const opt = (arr, cur) => arr.map(v=>`<option value="${esc(v)}" ${v===cur?"selec
 function viewTable(){
   const f = S.filters;
   return `<div class="panel">
-    <div class="sec"><h3><i></i>任务清单</h3><span id="tcount"></span></div>
+    <div class="sec"><h3><i></i>任务清单</h3><span class="sec-tools"><span id="tcount"></span>${isGuest()?"":"<button class=\"btn tiny\" data-new-task>＋ 新增任务</button>"}</span></div>
     <div class="filters">
       <input id="f-q" placeholder="搜索任务 / 交付物 / 负责人 / 备注…" value="${esc(f.q)}">
       <select id="f-obj"><option value="">全部对象</option>${opt(objs,f.obj)}</select>
@@ -644,7 +662,7 @@ function viewTable(){
     </div>
     <div class="tbl-wrap">
       <table class="tbl">
-        <thead><tr><th>#</th><th>对象</th><th>职能组</th><th>计划</th><th>任务内容</th><th>交付物</th><th>状态</th><th>负责人</th><th>完成日期</th></tr></thead>
+        <thead><tr><th>#</th><th>对象</th><th>职能组</th><th>计划</th><th>开始</th><th>任务内容</th><th>交付物</th><th>状态</th><th>负责人</th><th>完成日期</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
     </div>
@@ -681,6 +699,7 @@ function renderRows(){
       <td>${esc(t.obj)}</td>
       <td class="mut">${esc(t.grp)}</td>
       <td class="ctr">${t.month}月 <span class="wk">W${t.week}</span></td>
+      <td class="mut start-cell">${esc(t.start||fmtDate(startOf(t)))}</td>
       <td class="task">${esc(t.task)} ${delayBadge(t)}</td>
       <td class="mut">${esc(t.deliv||"—")}</td>
       <td>${statusCell}</td>
@@ -789,6 +808,58 @@ function viewLog(){
 }
 
 /* ---------- 任务详情 ---------- */
+function openNewTask(){
+  if (isGuest()){ toast("游客不能新增任务"); return; }
+  const adm = isAdmin();
+  const defStart = fmtDate(new Date(YEAR, focusMonth() - 1, 1));
+  const canPickOwner = adm;
+  openModal(`
+    <div class="modal-head"><span class="tag">新增任务</span><span class="mt">${adm ? "管理员可指派给任何人" : "工程师只能建给自己"}</span></div>
+    <form class="form" id="nt-form" autocomplete="off">
+      <label>任务内容<input id="nt-task" maxlength="60" placeholder="例如：完成电极阻抗复测"></label>
+      <div class="row2">
+        <label>对象<select id="nt-obj">${objs.map(o=>`<option>${esc(o)}</option>`).join("")}</select></label>
+        <label>职能组<select id="nt-grp">${grps.map(g=>`<option>${esc(g)}</option>`).join("")}</select></label>
+      </div>
+      <div class="row2">
+        <label>开始时间<input id="nt-start" type="date" value="${defStart}"></label>
+        <label>负责人（分配给谁）<select id="nt-owner" ${canPickOwner?"":"disabled"}>
+          ${canPickOwner
+            ? `<option value="" selected>未领取</option>` + people().map(n=>`<option>${esc(n)}</option>`).join("")
+            : `<option selected>${esc(ME.name)}</option>`}
+        </select></label>
+      </div>
+      <div class="row2">
+        <label>交付物<input id="nt-deliv" maxlength="30" placeholder="可留空"></label>
+        <label>依赖 / 配合<input id="nt-dep" maxlength="20" placeholder="可留空"></label>
+      </div>
+      <label>备注<textarea id="nt-note" rows="2" placeholder="可留空"></textarea></label>
+    </form>
+    <div class="modal-actions">
+      <button class="btn ghost" data-close>取消</button>
+      <button class="btn" id="nt-save">创建任务</button>
+    </div>`);
+  $("#nt-save").addEventListener("click", ()=>{
+    const task = $("#nt-task").value.trim();
+    if (!task){ toast("任务内容不能为空"); $("#nt-task").focus(); return; }
+    const start = $("#nt-start").value || defStart;
+    const owner = canPickOwner ? $("#nt-owner").value : ME.name;
+    const t = {
+      id: nextId(), obj: $("#nt-obj").value, grp: $("#nt-grp").value,
+      month: 1, week: 1, start: "", task,
+      deliv: $("#nt-deliv").value.trim(), dep: $("#nt-dep").value.trim(),
+      status: owner ? "进行中" : "未开始", owner, done: "",
+      note: $("#nt-note").value.trim(), by: "", at: ""
+    };
+    if (!applyStart(t, start)){ toast("开始时间无效"); return; }
+    stamp(t);
+    S.tasks.push(t);
+    note("新增任务", t.id, "—", `${t.task}${owner ? " @ " + owner : ""}`);
+    persist(); closeModal(); render();
+    toast(`已新增任务 #${t.id}${owner ? "，负责人 " + owner : ""}`);
+  });
+}
+
 function openTask(id){
   const t = S.tasks.find(x=>x.id===id);
   if (!t) return;
@@ -796,7 +867,7 @@ function openTask(id){
   const claimable = canClaim(t);
   const last = lastLogOf(t);
   const meta = `
-    <div class="modal-head"><span class="tag">${esc(t.obj)}</span><span class="mt">${esc(t.grp)} · ${t.month} 月 · 第 ${t.week} 周</span></div>
+    <div class="modal-head"><span class="tag">${esc(t.obj)}</span><span class="mt">${esc(t.grp)} · ${esc(t.start||fmtDate(startOf(t)))} 开始 · ${t.month} 月第 ${t.week} 周</span></div>
     <h2>${esc(t.task)}</h2>
     <div class="kvs">
       <div><b>交付物</b><span>${esc(t.deliv||"—")}</span></div>
@@ -809,11 +880,19 @@ function openTask(id){
     openModal(`${meta}
       <div class="form">
         <label>状态<select id="m-status">${STATUS.map(s=>`<option ${s===t.status?"selected":""}>${s}</option>`).join("")}</select></label>
-        <div class="row2">
-          <label>计划周<select id="m-week">${[1,2,3,4,5].map(w=>`<option value="${w}" ${w===t.week?"selected":""}>第 ${w} 周</option>`).join("")}</select></label>
-          <label>完成日期<input id="m-done" type="date" value="${esc(t.done)}"></label>
-        </div>
-        ${isAdmin()?`<label>负责人<input id="m-owner" value="${esc(t.owner)}" placeholder="姓名 / 职能组"></label>`:""}
+        ${isAdmin()
+          ? `<div class="row2">
+               <label>开始时间<input id="m-start" type="date" value="${esc(t.start||fmtDate(startOf(t)))}"><span class="fhint">改这里会自动重算所属月份与第几周</span></label>
+               <label>负责人（分配给谁）<select id="m-owner"><option value="" ${!t.owner?"selected":""}>未领取</option>${people().map(n=>`<option ${n===t.owner?"selected":""}>${esc(n)}</option>`).join("")}</select></label>
+             </div>
+             <div class="row2">
+               <label>完成日期<input id="m-done" type="date" value="${esc(t.done)}"></label>
+               <label>所属计划<span class="ro">${t.month} 月 · 第 ${t.week} 周</span></label>
+             </div>`
+          : `<div class="row2">
+               <label>所属计划<span class="ro">${t.month} 月 · 第 ${t.week} 周</span><span class="fhint">时间由管理员排定；如需调整，找 Sarah 或 Alex</span></label>
+               <label>完成日期<input id="m-done" type="date" value="${esc(t.done)}"></label>
+             </div>`}
         <label>备注<textarea id="m-note" rows="3" placeholder="进展、卡点、下一步…">${esc(t.note)}</textarea></label>
       </div>
       <div class="modal-actions">
@@ -821,11 +900,19 @@ function openTask(id){
         <button class="btn" id="m-save">保存</button>
       </div>`);
     $("#m-save").addEventListener("click", ()=>{
-      const from = t.status, fromOwner = t.owner;
+      const from = t.status, fromOwner = t.owner, fromStart = t.start || fmtDate(startOf(t));
       t.status = $("#m-status").value;
-      t.week = Number($("#m-week").value);
+      const wkEl = $("#m-week");
+      const weekPicked = wkEl ? Number(wkEl.value) : t.week;
       t.done = $("#m-done").value;
       if ($("#m-owner")) t.owner = $("#m-owner").value.trim();
+      if ($("#m-start") && $("#m-start").value){
+        if (applyStart(t, $("#m-start").value) === false) toast("开始时间无效");
+      } else {
+        t.week = weekPicked;
+      }
+      if (fromStart !== t.start && t.start) note("改开始时间", t.id, fromStart, t.start);
+      if (!$("#m-start")) t.start = t.start || ""; 
       t.note = $("#m-note").value.trim();
       if (t.status==="已完成" && !t.done) t.done = today();
       stamp(t);
@@ -901,6 +988,7 @@ document.addEventListener("click", e=>{
   if (e.target.closest("[data-login]")){ clearSession(); render(); return; }
   const cl = e.target.closest("[data-claim]");
   if (cl){ e.stopPropagation(); claim(Number(cl.dataset.claim)); return; }
+  if (e.target.closest("[data-new-task]")){ openNewTask(); return; }
   if (e.target.closest("[data-close]")){ closeModal(); return; }
   const item = e.target.closest("[data-act='open-task']");
   if (item && !e.target.closest("select,input,textarea,button")){
@@ -950,7 +1038,7 @@ $("#btn-export").addEventListener("click", ()=>{
   const payload = {
     app:"SNM-2027-task-manager", version:2, exportedAt:new Date().toISOString(),
     month:S.month, refDate:S.refDate, audit:S.audit,
-    tasks:S.tasks.map(t=>({id:t.id,status:t.status,owner:t.owner,done:t.done,note:t.note,week:t.week,by:t.by,at:t.at})),
+    tasks:S.tasks.map(t=>({id:t.id,status:t.status,owner:t.owner,done:t.done,note:t.note,week:t.week,start:t.start,month:t.month,by:t.by,at:t.at})),
     miles:S.miles.map(m=>({id:m.id,status:m.status})),
     parts:S.parts.map(p=>({id:p.id,status:p.status})),
     risks:S.risks.map(r=>({id:r.id,status:r.status}))
@@ -979,7 +1067,7 @@ $("#file").addEventListener("change", e=>{
       const mt = new Map(S.tasks.map(x=>[x.id,x]));
       raw.tasks.forEach(r=>{ const t = mt.get(r.id); if(t){
         t.status=r.status||t.status; t.owner=r.owner||""; t.done=r.done||"";
-        t.note=r.note||""; t.week=r.week||t.week; t.by=r.by||""; t.at=r.at||"";
+        t.note=r.note||""; t.week=r.week||t.week; t.start=r.start||t.start; t.by=r.by||""; t.at=r.at||"";
       }});
       const mm = new Map(S.miles.map(x=>[x.id,x]));
       (raw.miles||[]).forEach(r=>{ const m = mm.get(r.id); if(m) m.status=r.status||m.status; });

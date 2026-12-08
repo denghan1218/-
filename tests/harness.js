@@ -12,11 +12,11 @@ const submit = () => q("#login-form").dispatchEvent(new Event("submit", {cancela
     ok("未登录时显示登录页", !!q("#login-root .login-card"));
     ok("未登录时不渲染业务内容", q("#view").innerHTML.trim() === "");
 
-    q("#lg-u").value = "ceo"; q("#lg-p").value = "wrong"; submit(); await sleep(60);
+    q("#lg-u").value = "sarah"; q("#lg-p").value = "wrong"; submit(); await sleep(60);
     ok("错误口令被拒绝", (q("#lg-err").textContent || "").includes("不正确"));
 
-    q("#lg-u").value = "ceo"; q("#lg-p").value = "123456"; submit(); await sleep(120);
-    ok("CEO 登录成功", !!q("#me .minfo b") && q("#me .minfo b").textContent === "张总");
+    q("#lg-u").value = "sarah"; q("#lg-p").value = "123456"; submit(); await sleep(120);
+    ok("CEO Sarah 登录成功", !!q("#me .minfo b") && q("#me .minfo b").textContent === "Sarah");
     ok("登录层已隐藏", q("#login-root").hidden === true);
     ok("身份为管理员", isAdmin());
     ok("概览 KPI 共 7 项", qa(".kpis .kpi").length === 7, "n=" + qa(".kpis .kpi").length);
@@ -47,6 +47,55 @@ const submit = () => q("#login-form").dispatchEvent(new Event("submit", {cancela
     S.view = "table"; render(); await sleep(40); renderRows(); await sleep(30);
     ok("清单出现延误行", qa("tr.row-late").length > 0);
     ok("管理员可改全部任务", qa("[data-task-status]").length === filteredTasks().length, qa("[data-task-status]").length + "/" + filteredTasks().length);
+
+    /* J 管理员改开始时间 / 分配负责人 / 新增任务 */
+    const tgt = S.tasks.find(t => t.month === 3);
+    const beforeMonth = tgt.month, beforeWeek = tgt.week;
+    S.view = "table"; render(); renderRows(); await sleep(30);
+    openTask(tgt.id); await sleep(60);
+    ok("管理员看到开始时间输入", !!q("#m-start"));
+    ok("管理员看到负责人下拉", !!q("#m-owner"));
+    ok("负责人下拉含全部人员", qa("#m-owner option").length >= 12);
+    q("#m-start").value = "2027-05-17";
+    q("#m-save").click(); await sleep(80);
+    ok("改开始时间后月份重算", tgt.month === 5 && tgt.week === weekOfMonth(new Date("2027-05-17T00:00:00")), `m=${tgt.month} w=${tgt.week}`);
+    ok("改开始写入记录", S.audit.some(a => a.act === "改开始时间"));
+
+    openTask(tgt.id); await sleep(60);
+    q("#m-owner").value = "硬件组";
+    q("#m-save").click(); await sleep(80);
+    ok("管理员可分配给他人", tgt.owner === "硬件组");
+
+    const n0 = S.tasks.length;
+    q("[data-new-task]").click(); await sleep(60);
+    q("#nt-task").value = "临时任务：ECAP 阈值复测";
+    q("#nt-start").value = "2027-06-07";
+    q("#nt-owner").value = "Alex";
+    q("#nt-save").click(); await sleep(90);
+    ok("管理员新增任务成功", S.tasks.length === n0 + 1);
+    const created = S.tasks[S.tasks.length - 1];
+    ok("新增任务可指派给任何人", created.owner === "Alex", created.owner);
+    ok("新增任务按月周落位", created.month === 6 && created.week === weekOfMonth(new Date("2027-06-07T00:00:00")), `m=${created.month} w=${created.week}`);
+    ok("新增任务写入记录", S.audit.some(a => a.act === "新增任务"));
+
+    /* K 工程师新增任务只能给自己 */
+    q("[data-logout]").click(); await sleep(60);
+    q("#lg-u").value = "hw"; q("#lg-p").value = "123456"; submit(); await sleep(120);
+    ok("工程师登录", ME && ME.name === "硬件组");
+    S.view = "table"; render(); renderRows(); await sleep(40);
+    const ownTask = S.tasks.find(t => t.owner === ME.name);
+    openTask(ownTask.id); await sleep(60);
+    ok("工程师看不到开始时间输入", !q("#m-start"));
+    ok("工程师看不到负责人下拉", !q("#m-owner"));
+    q("[data-close]").click(); await sleep(40);
+    const m0 = S.tasks.length;
+    q("[data-new-task]").click(); await sleep(60);
+    q("#nt-task").value = "自查：电极阻抗复测";
+    q("#nt-start").value = "2027-06-14";
+    q("#nt-save").click(); await sleep(90);
+    const myTask = S.tasks[S.tasks.length - 1];
+    ok("工程师新增任务成功", S.tasks.length === m0 + 1);
+    ok("工程师新增只能给自己", myTask.owner === "硬件组", myTask.owner);
 
     S.view = "gantt"; render(); await sleep(60);
     ok("甘特标出延误对象", qa(".late-dot").length > 0);
