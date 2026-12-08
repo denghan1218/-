@@ -2,6 +2,8 @@
 # python3 build_web.py  → 生成单文件网页
 枫翎SNM研发任务管理器.html
 dist/
+# 例外：GitHub Pages 直接发布的入口（由 build_web.py 生成，进仓库）
+!index.html
 webroot/
 # 部署包
 *.zip
