@@ -1,0 +1,914 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SNM 闭环双侧 A 版 · 2027 研发任务管理器</title>
+<style>
+:root{
+  --ink:#1d2822; --muted:#6f7d6f; --line:#e3e9dc; --bg:#f4f6f0;
+  --green:#2f5d3a; --green2:#4e8b3c; --soft:#eef3e8; --card:#ffffff;
+  --red:#c0392b; --amber:#bf8f00; --blue:#2e75b6;
+  --r:14px;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--bg); color:var(--ink);
+  font:14px/1.55 "PingFang SC","Microsoft YaHei",system-ui,-apple-system,"Segoe UI",sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+body.lock{overflow:hidden}
+.wrap{max-width:1380px;margin:0 auto;padding:0 24px}
+button{font-family:inherit}
+h1,h2,h3,h4{margin:0}
+
+/* ---------- top bar ---------- */
+.topbar{position:sticky;top:0;z-index:40;background:rgba(255,255,255,.94);backdrop-filter:saturate(1.2) blur(8px);border-bottom:1px solid var(--line)}
+.bar{display:flex;align-items:center;gap:22px;min-height:64px}
+.brand{display:flex;align-items:center;gap:10px;flex:none}
+.mark{width:38px;height:38px;border-radius:11px;background:linear-gradient(150deg,#3c7249,#274c31);color:#fff;display:grid;place-items:center;font-size:10px;font-weight:800;letter-spacing:.06em;box-shadow:0 3px 8px rgba(47,93,58,.25)}
+.brand-txt{display:flex;flex-direction:column;line-height:1.25}
+.brand-txt b{font-size:14px;letter-spacing:.01em}
+.brand-txt span{font-size:11px;color:var(--muted)}
+.tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;flex:1}
+.tabs::-webkit-scrollbar{display:none}
+.tab{border:0;background:transparent;color:var(--muted);font-size:13.5px;padding:8px 13px;border-radius:999px;cursor:pointer;white-space:nowrap;transition:.15s}
+.tab:hover{background:var(--soft);color:var(--green)}
+.tab.active{background:var(--green);color:#fff;font-weight:600}
+.actions{display:flex;gap:6px;flex:none}
+.btn{border:1px solid var(--green);background:var(--green);color:#fff;border-radius:9px;padding:8px 14px;font-size:13px;cursor:pointer;transition:.15s}
+.btn:hover{background:#264b2f}
+.btn.ghost{background:#fff;color:var(--green);border-color:var(--line)}
+.btn.ghost:hover{background:var(--soft);border-color:#cfdcc4}
+.btn.sm{padding:6px 11px;font-size:12.5px}
+
+/* ---------- layout ---------- */
+main.wrap{padding-top:22px;padding-bottom:40px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px;box-shadow:0 1px 2px rgba(31,42,36,.03)}
+.sec{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:14px}
+.sec h3{font-size:14px;letter-spacing:.01em}
+.sec h3 i{display:inline-block;width:3px;height:13px;background:var(--green2);border-radius:2px;margin-right:8px;transform:translateY(1px)}
+.sec span{font-size:12px;color:var(--muted)}
+.hint{background:#fff;line-height:1.6;border:1px solid #dbe6d1;border-left:3px solid var(--green2);border-radius:10px;padding:11px 14px;font-size:12.5px;margin-bottom:14px;color:#3f5138}
+.hint b{color:var(--green)}
+.hint a{color:var(--green);font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.kpi .label{font-size:12px;color:var(--muted)}
+.kpi .num{font-size:27px;font-weight:700;letter-spacing:-.02em;line-height:1.25;margin-top:2px}
+.kpi .sub{font-size:11.5px;color:var(--muted)}
+.kpi.green .num{color:var(--green2)} .kpi.blue .num{color:var(--blue)}
+.kpi.red .num{color:var(--red)} .kpi.amber .num{color:var(--amber)}
+.dash-grid{display:grid;grid-template-columns:370px minmax(0,1fr);gap:16px;margin-bottom:16px}
+.grow{min-width:0}
+.dash-grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:16px;margin-top:16px;align-items:start}
+@media(max-width:980px){.dash-grid,.dash-grid2{grid-template-columns:1fr}}
+
+/* ---------- donut ---------- */
+.donut-wrap{display:flex;align-items:center;gap:18px}
+.donut{position:relative;width:152px;height:152px;flex:none}
+.donut .center{position:absolute;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none}
+.donut .center b{font-size:24px;line-height:1.1}
+.donut .center span{font-size:11px;color:var(--muted)}
+.legend{display:flex;flex-direction:column;gap:9px;font-size:12.5px;min-width:0}
+.legend .row{display:flex;align-items:center;gap:8px}
+.legend .dot{width:8px;height:8px;border-radius:50%;flex:none}
+.legend .n{margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums}
+.legend .nm{white-space:nowrap}
+
+/* ---------- object bars ---------- */
+.obj-row{display:grid;grid-template-columns:92px 1fr 62px;gap:10px;align-items:center;margin:8px 0}
+.obj-row .nm{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.track{height:7px;background:#eef1e9;border-radius:999px;overflow:hidden}
+.track i{display:block;height:100%;background:linear-gradient(90deg,#6fa85a,#4e8b3c);border-radius:999px;transition:width .3s}
+.obj-row .v{font-size:11.5px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+
+/* ---------- monthly chart ---------- */
+.mchart{display:flex;align-items:flex-end;gap:6px;height:196px;padding-top:6px}
+.mcol{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
+.mbars{flex:1;display:flex;align-items:flex-end;gap:3px;width:100%;justify-content:center;min-height:0}
+.bwrap{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%}
+.bwrap b{font-size:10px;color:#9aa79a;font-weight:500;margin-bottom:4px;line-height:1}
+.mbar{width:42%;min-width:16px;max-width:56px;background:#dbe6d1;border-radius:4px 4px 0 0;position:relative;overflow:hidden}
+.mbar i{position:absolute;left:0;right:0;bottom:0;background:#4e8b3c}
+.mbars .plan{background:#cfdcc4}
+.mbars .done{background:#4e8b3c}
+.mcol span{font-size:10.5px;color:var(--muted)}
+.mcol.cur span{color:var(--green);font-weight:700}
+.mcol.cur .mbar{background:#cfe0c2}
+.mlegend{display:flex;gap:14px;font-size:11.5px;color:var(--muted);margin-top:8px}
+.mlegend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}
+
+/* ---------- milestones ---------- */
+.mil{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:720px){.mil{grid-template-columns:1fr}}
+.mil-card{border:1px solid var(--line);border-left:3px solid var(--green2);border-radius:10px;padding:11px 13px;background:#fcfdf9}
+.mil-card .t{font-size:12.8px;font-weight:600;line-height:1.35}
+.mil-card .m{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:11px;color:var(--muted)}
+.mil-card .d{font-size:11px;color:var(--muted);margin-top:4px}
+.accept-bar{margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}
+.accept-bar .top{display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px}
+.accept-bar .top b{color:var(--green)}
+
+/* ---------- focus list ---------- */
+.focus{display:flex;flex-direction:column;gap:2px}
+.focus .it{display:flex;gap:10px;align-items:flex-start;padding:9px 8px;border-radius:9px;cursor:pointer;transition:.12s}
+.focus .it:hover{background:var(--soft)}
+.focus .it .dot{margin-top:6px}
+.focus .it .tx{font-size:12.8px;line-height:1.4}
+.focus .it .mt{font-size:11px;color:var(--muted)}
+.dot{width:7px;height:7px;border-radius:50%;flex:none;display:inline-block;background:#b9c2b4}
+.d-idle{background:#b9c2b4} .d-doing{background:#5b9bd5} .d-block{background:#d96c5f} .d-done{background:#6fa85a}
+
+/* ---------- pills ---------- */
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.p-idle{background:#eef0ec;color:#5c665c}
+.p-doing{background:#e4eef9;color:#1f4e79}
+.p-block{background:#fbe7e4;color:#9c2b1e}
+.p-done{background:#e4f0dc;color:#35601f}
+.p-watch{background:#f3f0e4;color:#6f5a12}
+
+/* ---------- kanban ---------- */
+.board-top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:12px}
+.board-top .date{font-size:13px;color:var(--muted)}
+.board-top .date b{color:var(--ink);font-size:15px}
+.board-top .prog{flex:1;min-width:140px;max-width:320px}
+.board-top .prog .track{height:6px}
+.mchips{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:14px}
+.mchip{border:1px solid var(--line);background:#fff;color:var(--muted);border-radius:8px;padding:5px 9px;font-size:12px;cursor:pointer;display:flex;gap:5px;align-items:center}
+.mchip span{font-size:10px;background:#f0f3ea;border-radius:5px;padding:0 4px;color:#8a968a}
+.mchip:hover{border-color:#c9d8bc;color:var(--green)}
+.mchip.on{background:var(--green);border-color:var(--green);color:#fff;font-weight:600}
+.mchip.on span{background:rgba(255,255,255,.2);color:#fff}
+.kanban{display:grid;grid-template-columns:repeat(4,minmax(235px,1fr));gap:12px;align-items:start}
+@media(max-width:1000px){.kanban{display:flex;overflow-x:auto;padding-bottom:8px}.kanban .col{min-width:250px}}
+.col{background:#edf1e7;border-radius:13px;padding:9px;min-height:120px}
+.col-head{display:flex;align-items:center;gap:7px;padding:4px 6px 10px;font-size:12.5px}
+.col-head b{font-weight:600}
+.col-head em{margin-left:auto;font-style:normal;font-size:11px;color:var(--muted);background:#fff;border-radius:999px;padding:1px 7px;font-variant-numeric:tabular-nums}
+.col-body{display:flex;flex-direction:column;gap:8px;min-height:70px;border-radius:10px;transition:.12s}
+.col-body.over{background:rgba(78,139,60,.08);box-shadow:inset 0 0 0 1.5px rgba(78,139,60,.45)}
+.card{background:#fff;border:1px solid #e6ebdf;border-radius:10px;padding:10px 11px;cursor:grab;transition:.14s;box-shadow:0 1px 1px rgba(31,42,36,.03)}
+.card:hover{border-color:#b9cfa9;box-shadow:0 3px 10px rgba(47,93,58,.08);transform:translateY(-1px)}
+.card.dragging{opacity:.45}
+.card-task{font-size:12.8px;line-height:1.45;word-break:break-word}
+.card-meta{display:flex;align-items:center;gap:7px;margin-top:7px;flex-wrap:wrap}
+.tag{font-size:10.5px;background:var(--soft);color:#4b6641;border-radius:5px;padding:1px 6px;white-space:nowrap}
+.mt{font-size:10.5px;color:var(--muted);white-space:nowrap}
+.card-foot{display:flex;gap:8px;align-items:center;margin-top:8px;padding-top:7px;border-top:1px dashed #eef1e9;font-size:10.5px;color:var(--muted);flex-wrap:wrap}
+.card-foot .who{background:#f2f5ec;color:#4b6641;border-radius:999px;padding:1px 7px}
+.empty{padding:22px 8px;text-align:center;color:#93a08f;font-size:12px}
+
+/* ---------- gantt ---------- */
+.gantt-wrap{overflow:auto;border:1px solid var(--line);border-radius:12px;max-height:70vh}
+table.gantt{border-collapse:separate;border-spacing:0;width:100%;min-width:1000px;font-size:12px}
+table.gantt th{position:sticky;top:0;z-index:3;background:#fbfcf8;color:var(--muted);font-weight:600;font-size:11.5px;padding:9px 8px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+table.gantt th.l{text-align:left}
+table.gantt td{padding:8px;border-bottom:1px solid #eef1e9;text-align:center;white-space:nowrap}
+table.gantt td.pkg{text-align:left;font-weight:500}
+table.gantt td.grpc{text-align:left;color:var(--muted);font-size:11px}
+table.gantt td.objcell,table.gantt th.objcell{position:sticky;left:0;z-index:2;background:#fbfcf8;text-align:left;font-weight:700;font-size:12px;border-right:1px solid var(--line);vertical-align:top;padding:10px 10px !important;min-width:96px}
+table.gantt th.sticky2{left:auto}
+.gcell{font-size:11px;font-weight:500;border-right:1px solid #f4f6f0}
+.gcell.ph-d{background:#dceaf7;color:#1f4e79}
+.gcell.ph-k{background:#fcefc7;color:#7f6000}
+.gcell.ph-v{background:#e3f0d8;color:#375623}
+.gcell.ph-f{background:#e8e3f2;color:#3f3151}
+.gcell.star{background:#f7d9d6;color:#9c2b1e;font-weight:700;box-shadow:inset 0 0 0 1px #c0392b}
+.gcell.cur{box-shadow:inset 2px 0 0 #e3cf94,inset -2px 0 0 #e3cf94}
+table.gantt th.cur{background:#fdf6e0;color:#8a6d00}
+.legend-inline{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);margin-bottom:10px}
+.legend-inline i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+
+/* ---------- tables ---------- */
+.tbl-wrap{overflow:auto;border:1px solid var(--line);border-radius:12px;max-height:72vh}
+table.tbl{border-collapse:separate;border-spacing:0;width:100%;min-width:900px;font-size:12.5px}
+table.tbl th{position:sticky;top:0;z-index:2;background:#fbfcf8;text-align:left;font-size:11.5px;color:var(--muted);font-weight:600;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+table.tbl td{padding:8px 12px;border-bottom:1px solid #f0f3ea;vertical-align:middle}
+table.tbl tbody tr:nth-child(even) td{background:#f8faf4}
+table.tbl tbody tr:hover td{background:#f4f8ef}
+table.tbl tr:hover td{background:#fafcf7}
+table.tbl td.num{color:#9aa79a;width:44px;font-variant-numeric:tabular-nums}
+table.tbl td.ctr{text-align:center;white-space:nowrap}
+table.tbl td.mut{color:var(--muted)}
+table.tbl td.task{min-width:280px}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.filters input,.filters select{font-family:inherit;font-size:12.5px;padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:#fcfdfa;color:var(--ink);outline:none}
+.filters input:focus,.filters select:focus{border-color:#a9c698;box-shadow:0 0 0 3px rgba(78,139,60,.1)}
+.filters input{flex:1;min-width:180px}
+select.inline{font-family:inherit;font-size:11.5px;padding:3px 5px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink)}
+
+/* ---------- modal ---------- */
+.overlay{position:fixed;inset:0;background:rgba(20,28,20,.45);backdrop-filter:blur(2px);display:grid;place-items:center;z-index:80;padding:18px}
+.dialog{background:#fff;border-radius:16px;width:min(580px,100%);max-height:88vh;overflow:auto;padding:22px 24px;box-shadow:0 24px 60px rgba(15,25,15,.3)}
+.modal-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.dialog h2{font-size:17px;line-height:1.45;margin-bottom:12px}
+.kvs{display:grid;gap:8px;background:#fafcf7;border:1px solid var(--line);border-radius:10px;padding:11px 13px;margin-bottom:14px}
+.kvs div{display:flex;gap:10px;font-size:12.3px}
+.kvs b{color:var(--muted);font-weight:500;flex:none;width:76px}
+.form{display:flex;flex-direction:column;gap:11px}
+.form label{font-size:11.5px;color:var(--muted);display:flex;flex-direction:column;gap:5px}
+.form input,.form select,.form textarea{font-family:inherit;font-size:13px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:#fcfdfa;color:var(--ink);outline:none}
+.form input:focus,.form select:focus,.form textarea:focus{border-color:#a9c698;box-shadow:0 0 0 3px rgba(78,139,60,.1)}
+.form .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+
+/* ---------- toast ---------- */
+#toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);background:#1d2822;color:#fff;font-size:12.5px;padding:9px 16px;border-radius:999px;opacity:0;pointer-events:none;transition:.25s;z-index:100}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+
+/* ---------- misc ---------- */
+.grid3{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.risk-card{border:1px solid var(--line);border-radius:12px;padding:14px 15px;background:#fff;display:flex;flex-direction:column}
+.risk-card .top{display:flex;align-items:flex-start;gap:8px;margin-bottom:8px}
+.risk-card .top b{font-size:13px;line-height:1.4;flex:1}
+.risk-card p{margin:0 0 8px;font-size:12px;color:#4d5a4d;line-height:1.55}
+.risk-card .foot{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted);flex-wrap:wrap;padding:0;margin:10px 0 0;border:0}
+.risk-card .meta{font-size:11.5px;color:#4d5a4d;padding-top:8px;border-top:1px dashed #eef1e9}
+.lv{font-size:10.5px;font-weight:700;border-radius:6px;padding:2px 7px;flex:none}
+.lv-高{background:#fbe7e4;color:#9c2b1e} .lv-中{background:#fdf1d3;color:#7a5c00} .lv-低{background:#eef0ec;color:#5c665c}
+.note-line{font-size:12px;color:var(--muted)}
+.page-foot{color:var(--muted);font-size:11.5px;padding:26px 0 34px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:26px}
+.empty-state{padding:60px 20px;text-align:center;color:var(--muted)}
+
+/* ---------- mobile ---------- */
+@media(max-width:820px){
+  .wrap{padding:0 16px}
+  main.wrap{padding-top:14px}
+  .bar{flex-wrap:wrap;gap:10px;padding:10px 0;min-height:0}
+  .brand{flex:1 1 auto}
+  .brand-txt span{display:none}
+  .brand-txt b{font-size:13px}
+  .actions{order:2;gap:4px}
+  .actions .btn{font-size:11.5px;padding:6px 9px}
+  .tabs{order:3;flex:1 1 100%;margin:0 -2px;padding-bottom:2px}
+  .tab{font-size:12.5px;padding:6px 11px}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .kpi{padding:11px 12px}
+  .kpi .num{font-size:23px}
+  .panel{padding:14px;border-radius:12px}
+  .dash-grid,.dash-grid2{gap:12px}
+  .donut-wrap{gap:10px}
+  .mchart{height:150px}
+  .bwrap b{font-size:9px}
+  .mil{grid-template-columns:1fr}
+  .hint{font-size:12px;padding:10px 12px}
+  .sec h3{font-size:13px}
+  .sec span{font-size:11px}
+  .filters input{min-width:0}
+  .gantt-wrap{max-height:none}
+  table.tbl{min-width:760px}
+  .tbl-wrap{max-height:none}
+  .kanban .col{min-width:84vw}
+  .board-top .prog{order:3;flex:1 1 100%;max-width:none}
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap bar">
+    <div class="brand">
+      <div class="mark">SNM</div>
+      <div class="brand-txt"><b>2027 研发任务管理器</b><span>闭环双侧 A 版 · 工程样机</span></div>
+    </div>
+    <nav class="tabs" id="tabs">
+      <button class="tab" data-view="dash">概览</button>
+      <button class="tab" data-view="board">看板</button>
+      <button class="tab" data-view="gantt">甘特图</button>
+      <button class="tab" data-view="table">任务清单</button>
+      <button class="tab" data-view="accept">验收</button>
+      <button class="tab" data-view="parts">配件</button>
+      <button class="tab" data-view="risk">风险</button>
+    </nav>
+    <div class="actions">
+      <button class="btn ghost sm" id="btn-export">导出</button>
+      <button class="btn ghost sm" id="btn-import">导入</button>
+      <button class="btn ghost sm" id="btn-reset" title="清除本机保存的进度">重置</button>
+      <input type="file" id="file" accept=".json,application/json" hidden>
+    </div>
+  </div>
+</header>
+
+<main class="wrap" id="view"></main>
+
+<footer class="wrap page-foot">
+  <span>SNM 闭环双侧可充电植入式骶神经刺激系统 · A 版 ｜ 2027.01 — 2027.12</span>
+  <span>数据保存在本机浏览器（localStorage），换电脑请用「导出 / 导入」迁移</span>
+</footer>
+
+<div id="modal-root"></div>
+<div id="toast"></div>
+
+<script>
+const DATA = /*__DATA__*/{};
+
+const STATUS = ["未开始","进行中","阻塞","已完成"];
+const STORE = "snm-tm-2027-v1";
+const $  = (s,r=document)=>r.querySelector(s);
+const $$ = (s,r=document)=>Array.from(r.querySelectorAll(s));
+const esc = v => String(v==null?"":v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const today = () => new Date().toISOString().slice(0,10);
+const cls = v => ({"未开始":"idle","进行中":"doing","阻塞":"block","已完成":"done",
+  "未启动":"idle","询价中":"doing","已下单":"doing","到货中":"doing","验证中":"doing",
+  "已齐套":"done","风险":"block","监控中":"watch","已触发":"block","已关闭":"done"}[v] || "idle");
+const dotCls = v => ({"未开始":"d-idle","进行中":"d-doing","阻塞":"d-block","已完成":"d-done"}[v] || "d-idle");
+const pill = v => `<span class="pill p-${cls(v)}">${esc(v)}</span>`;
+
+/* ---------------- state ---------------- */
+let S = hydrate();
+
+function hydrate(){
+  const tasks = DATA.tasks.map(t => ({...t, status:"未开始", owner:"", done:"", note:""}));
+  const miles = DATA.miles.map(m => ({...m, status:"未开始"}));
+  const parts = DATA.parts.map(p => ({...p, status:"未启动"}));
+  const risks = DATA.risks.map(r => ({...r, status:"监控中"}));
+  let month = 1, view = "dash";
+  const filters = {q:"", obj:"", grp:"", st:"", mon:""};
+  try{
+    const raw = JSON.parse(localStorage.getItem(STORE) || "null");
+    if (raw){
+      const mt = new Map(tasks.map(x=>[x.id,x]));
+      (raw.tasks||[]).forEach(r => { const t = mt.get(r.id); if(t){ t.status=r.status||t.status; t.owner=r.owner||""; t.done=r.done||""; t.note=r.note||""; } });
+      const mm = new Map(miles.map(x=>[x.id,x]));
+      (raw.miles||[]).forEach(r => { const m = mm.get(r.id); if(m) m.status=r.status||m.status; });
+      const mp = new Map(parts.map(x=>[x.id,x]));
+      (raw.parts||[]).forEach(r => { const p = mp.get(r.id); if(p) p.status=r.status||p.status; });
+      const mr = new Map(risks.map(x=>[x.id,x]));
+      (raw.risks||[]).forEach(r => { const x = mr.get(r.id); if(x) x.status=r.status||x.status; });
+      if (raw.month) month = raw.month;
+    }
+  }catch(e){}
+  return {tasks, miles, parts, risks, month, view, filters};
+}
+
+function persist(){
+  try{
+    localStorage.setItem(STORE, JSON.stringify({
+      month:S.month,
+      tasks:S.tasks.map(t=>({id:t.id,status:t.status,owner:t.owner,done:t.done,note:t.note})),
+      miles:S.miles.map(m=>({id:m.id,status:m.status})),
+      parts:S.parts.map(p=>({id:p.id,status:p.status})),
+      risks:S.risks.map(r=>({id:r.id,status:r.status}))
+    }));
+  }catch(e){ toast("本地保存失败（浏览器限制）"); }
+}
+
+/* ---------------- stats ---------------- */
+const countStatus = () => STATUS.map(st => S.tasks.filter(t=>t.status===st).length);
+function byObj(){
+  const m = new Map();
+  S.tasks.forEach(t => { const o = m.get(t.obj) || {name:t.obj,total:0,done:0}; o.total++; if(t.status==="已完成") o.done++; m.set(t.obj,o); });
+  return [...m.values()].sort((a,b)=>b.total-a.total);
+}
+const byMonth = () => Array.from({length:12},(_,i)=>({
+  m:i+1,
+  plan:S.tasks.filter(t=>t.month===i+1).length,
+  done:S.tasks.filter(t=>t.month===i+1 && t.status==="已完成").length
+}));
+const acceptance = () => S.miles.filter(m=>m.kind==="A 版验收项");
+const milestones = () => S.miles.filter(m=>m.kind==="季度里程碑");
+
+/* ---------------- render shell ---------------- */
+function render(){
+  $$(".tab").forEach(b => b.classList.toggle("active", b.dataset.view===S.view));
+  const el = $("#view");
+  el.innerHTML = ({dash:viewDash, board:viewBoard, gantt:viewGantt, table:viewTable,
+                   accept:viewAccept, parts:viewParts, risk:viewRisk})[S.view]();
+  if (S.view==="board") wireBoard();
+  if (S.view==="table"){ renderRows(); wireFilters(); }
+  window.scrollTo({top:0, behavior:"instant"});
+}
+
+/* ---------------- dashboard ---------------- */
+function viewDash(){
+  const total = S.tasks.length;
+  const c = countStatus();
+  const done = c[3];
+  const rate = total ? Math.round(done/total*1000)/10 : 0;
+  const acc = acceptance(), accDone = acc.filter(m=>m.status==="已完成").length;
+  const monthTasks = S.tasks.filter(t=>t.month===S.month);
+  const mDone = monthTasks.filter(t=>t.status==="已完成").length;
+
+  const kpi = (label,val,sub,k="") => `<div class="kpi ${k}"><div class="label">${label}</div><div class="num">${val}</div><div class="sub">${sub}</div></div>`;
+
+  const hint = (c[1]+c[2]+c[3]===0) ? `<div class="hint"><b>还没有进度记录。</b>去 <a data-goto="board">看板</a> 把卡片拖到「进行中 / 已完成」，或点开卡片填负责人——看板和图表会立刻更新。</div>` : "";
+  return `
+  ${hint}
+  <div class="kpis">
+    ${kpi("任务总数", total, "136 项 · 12 个月")}
+    ${kpi("已完成", done, `进行中 ${c[1]} · 阻塞 ${c[2]}`, "green")}
+    ${kpi("完成率", rate + "%", "按任务数统计", "green")}
+    ${kpi("当前月任务", monthTasks.length, `${S.month} 月 · 已完成 ${mDone}`)}
+    ${kpi("A 版验收", accDone + " / " + acc.length, "验收项完成情况", "blue")}
+    ${kpi("风险项", S.risks.length, "高 3 · 中 6 · 低 1", "red")}
+  </div>
+  <div class="dash-grid">
+    ${donutPanel(c,total,rate)}
+    ${objPanel()}
+  </div>
+  ${monthPanel()}
+  <div class="dash-grid2">
+    ${milestonePanel(acc, accDone)}
+    ${focusPanel(monthTasks, mDone)}
+  </div>`;
+}
+
+function donutPanel(c,total,rate){
+  const R=56, C=2*Math.PI*R, colors=["#b9c2b4","#5b9bd5","#d96c5f","#6fa85a"];
+  let acc=0;
+  const segs = STATUS.map((st,i)=>{
+    const f = total ? c[i]/total : 0;
+    const d = `${(f*C).toFixed(3)} ${C.toFixed(3)}`;
+    const off = -(acc*C);
+    acc += f;
+    return `<circle cx="76" cy="76" r="${R}" fill="none" stroke="${colors[i]}" stroke-width="20"
+      stroke-dasharray="${d}" stroke-dashoffset="${off.toFixed(3)}" transform="rotate(-90 76 76)"/>`;
+  }).join("");
+  const legend = STATUS.map((st,i)=>`
+    <div class="row"><span class="dot" style="background:${colors[i]}"></span>
+      <span class="nm">${st}</span><span class="n">${c[i]} · ${total?Math.round(c[i]/total*100):0}%</span></div>`).join("");
+  return `<div class="panel">
+    <div class="sec"><h3><i></i>任务状态分布</h3><span>共 ${total} 项</span></div>
+    <div class="donut-wrap">
+      <div class="donut">
+        <svg viewBox="0 0 152 152" width="152" height="152">${segs}</svg>
+        <div class="center"><b>${rate}%</b><span>完成率</span></div>
+      </div>
+      <div class="legend">${legend}</div>
+    </div>
+  </div>`;
+}
+
+function objPanel(){
+  const rows = byObj().map(o=>{
+    const p = o.total ? Math.round(o.done/o.total*100) : 0;
+    return `<div class="obj-row">
+      <div class="nm" title="${esc(o.name)}">${esc(o.name)}</div>
+      <div class="track"><i style="width:${p}%"></i></div>
+      <div class="v">${o.done}/${o.total}</div>
+    </div>`;
+  }).join("");
+  return `<div class="panel">
+    <div class="sec"><h3><i></i>对象进度</h3><span>已完成 / 任务数</span></div>
+    ${rows}
+  </div>`;
+}
+
+function monthPanel(){
+  const data = byMonth();
+  const max = Math.max(1, ...data.map(d=>d.plan));
+  const cols = data.map(d=>{
+    const h = Math.max(Math.round(d.plan/max*150), 3);
+    const dh = d.plan ? Math.round(d.done/d.plan*100) : 0;
+    return `<div class="mcol ${d.m===S.month?"cur":""}" title="${d.m} 月：计划 ${d.plan} · 已完成 ${d.done}">
+      <div class="mbars"><div class="bwrap"><b>${d.plan}</b>
+        <div class="mbar" style="height:${h}px"><i style="height:${dh}%"></i></div>
+      </div></div><span>${d.m}</span></div>`;
+  }).join("");
+  return `<div class="panel">
+    <div class="sec"><h3><i></i>月度节奏</h3><span>每月计划任务 / 已完成</span></div>
+    <div class="mchart">${cols}</div>
+    <div class="mlegend"><span><i style="background:#dbe6d1"></i>计划任务（柱高）</span><span><i style="background:#4e8b3c"></i>已完成（填充）</span></div>
+  </div>`;
+}
+
+function milestonePanel(acc, accDone){
+  const cards = milestones().map(m=>`
+    <div class="mil-card">
+      <div class="t">${esc(m.name)}</div>
+      <div class="m">${pill(m.status)}<span>${esc(m.when)}</span></div>
+      <div class="d">${esc(m.deliv)}</div>
+    </div>`).join("");
+  const p = acc.length ? Math.round(accDone/acc.length*100) : 0;
+  return `<div class="panel">
+    <div class="sec"><h3><i></i>季度里程碑</h3><span>4 个节点</span></div>
+    <div class="mil">${cards}</div>
+    <div class="accept-bar">
+      <div class="top"><span>A 版验收项</span><b>${accDone} / ${acc.length} · ${p}%</b></div>
+      <div class="track"><i style="width:${p}%"></i></div>
+    </div>
+  </div>`;
+}
+
+function focusPanel(monthTasks, mDone){
+  const list = monthTasks.filter(t=>t.status!=="已完成").slice(0,7);
+  const items = list.map(t=>`
+    <div class="it" data-act="open-task" data-id="${t.id}">
+      <span class="dot ${dotCls(t.status)}"></span>
+      <div><div class="tx">${esc(t.task)}</div><div class="mt">${esc(t.obj)} · ${esc(t.grp)}</div></div>
+    </div>`).join("") || `<div class="empty">本月任务已全部完成 🎉</div>`;
+  const more = monthTasks.filter(t=>t.status!=="已完成").length - list.length;
+  return `<div class="panel">
+    <div class="sec"><h3><i></i>${S.month} 月重点</h3><span>${mDone} / ${monthTasks.length} 已完成${more>0?` · 另 ${more} 项`:" · 点击可编辑"}</span></div>
+    <div class="focus">${items}</div>
+  </div>`;
+}
+
+/* ---------------- board ---------------- */
+function viewBoard(){
+  const mon = S.month;
+  const list = S.tasks.filter(t=>t.month===mon);
+  const done = list.filter(t=>t.status==="已完成").length;
+  const p = list.length ? Math.round(done/list.length*100) : 0;
+  const chips = Array.from({length:12},(_,i)=>i+1).map(m=>{
+    const n = S.tasks.filter(t=>t.month===m).length;
+    return `<button class="mchip ${m===mon?"on":""}" data-month="${m}">${m}月<span>${n}</span></button>`;
+  }).join("");
+  const cols = STATUS.map((st,i)=>{
+    const arr = list.filter(t=>t.status===st);
+    return `<section class="col st${i}">
+      <header class="col-head"><span class="dot ${dotCls(st)}"></span><b>${st}</b><em>${arr.length}</em></header>
+      <div class="col-body" data-status="${st}">
+        ${arr.map(cardHtml).join("") || `<div class="empty">暂无任务</div>`}
+      </div>
+    </section>`;
+  }).join("");
+  return `
+  <div class="panel" style="margin-bottom:14px">
+    <div class="board-top">
+      <div class="date"><b>2027 年 ${mon} 月</b> ｜ 计划 ${list.length} 项 · 已完成 ${done}</div>
+      <div class="prog"><div class="track"><i style="width:${p}%"></i></div></div>
+      <div class="date">${p}%</div>
+    </div>
+    <div class="mchips">${chips}</div>
+    <div class="note-line">拖拽卡片到另一列即可改状态；手机端点开卡片修改。月份切换只影响看板，数据全局共用。</div>
+  </div>
+  <div class="kanban">${cols}</div>`;
+}
+
+function cardHtml(t){
+  const foot = [];
+  if (t.owner) foot.push(`<span class="who">${esc(t.owner)}</span>`);
+  if (t.done) foot.push(`<span>${esc(t.done)}</span>`);
+  if (t.note) foot.push(`<span>备注</span>`);
+  return `<article class="card" draggable="true" data-id="${t.id}" data-act="open-task">
+    <div class="card-task">${esc(t.task)}</div>
+    <div class="card-meta"><span class="tag">${esc(t.obj)}</span><span class="mt">${esc(t.grp)}</span></div>
+    ${foot.length?`<div class="card-foot">${foot.join("")}</div>`:""}
+  </article>`;
+}
+
+function wireBoard(){
+  $$(".card").forEach(el=>{
+    el.addEventListener("dragstart", e=>{
+      e.dataTransfer.setData("text/plain", String(el.dataset.id));
+      e.dataTransfer.effectAllowed = "move";
+      el.classList.add("dragging");
+    });
+    el.addEventListener("dragend", ()=> el.classList.remove("dragging"));
+  });
+  $$(".col-body").forEach(box=>{
+    box.addEventListener("dragover", e=>{ e.preventDefault(); e.dataTransfer.dropEffect="move"; box.classList.add("over"); });
+    box.addEventListener("dragleave", e=>{ if (!box.contains(e.relatedTarget)) box.classList.remove("over"); });
+    box.addEventListener("drop", e=>{
+      e.preventDefault(); box.classList.remove("over");
+      const id = Number(e.dataTransfer.getData("text/plain"));
+      const t = S.tasks.find(x=>x.id===id);
+      if (!t) return;
+      const st = box.dataset.status;
+      if (t.status===st) return;
+      t.status = st;
+      if (st==="已完成" && !t.done) t.done = today();
+      persist(); render(); toast(`已移到「${st}」`);
+    });
+  });
+}
+
+/* ---------------- gantt ---------------- */
+function viewGantt(){
+  const rows=[]; let i=0;
+  while (i < DATA.plan.length){
+    let j=i;
+    while (j+1 < DATA.plan.length && DATA.plan[j+1].obj === DATA.plan[i].obj) j++;
+    const span = j-i+1;
+    for (let k=i;k<=j;k++){
+      const p = DATA.plan[k];
+      const cells = p.phases.map((v,idx)=>{
+        const mon = idx+1;
+        const key = ["设计","开发","验证","冻结"].find(x=>v.includes(x)) || "";
+        const ph = key==="设计"?"ph-d":key==="开发"?"ph-k":key==="验证"?"ph-v":key==="冻结"?"ph-f":"";
+        const star = v.includes("★") ? " star" : "";
+        const cur = mon===S.month ? " cur" : "";
+        return `<td class="gcell ${ph}${star}${cur}">${esc(v)}</td>`;
+      }).join("");
+      rows.push(`<tr>${k===i?`<td class="objcell" rowspan="${span}">${esc(p.obj)}</td>`:""}
+        <td class="pkg">${esc(p.pkg)}</td><td class="grpc">${esc(p.grp)}</td>${cells}</tr>`);
+    }
+    i = j+1;
+  }
+  const chips = Array.from({length:12},(_,i2)=>i2+1).map(m=>
+    `<button class="mchip ${m===S.month?"on":""}" data-month="${m}">${m}月</button>`).join("");
+  return `<div class="panel">
+    <div class="sec"><h3><i></i>2027 年度甘特图</h3><span>19 个工作包 × 12 个月 · 当前月高亮</span></div>
+    <div class="mchips">${chips}</div>
+    <div class="legend-inline">
+      <span><i style="background:#dceaf7"></i>设计</span>
+      <span><i style="background:#fcefc7"></i>开发</span>
+      <span><i style="background:#e3f0d8"></i>验证</span>
+      <span><i style="background:#e8e3f2"></i>冻结</span>
+      <span><i style="background:#f7d9d6"></i>★ 关键里程碑</span>
+    </div>
+    <div class="gantt-wrap">
+      <table class="gantt">
+        <thead><tr><th class="l objcell">对象</th><th class="l">工作包</th><th class="l">职能组</th>
+          ${Array.from({length:12},(_,m)=>`<th class="${m+1===S.month?"cur":""}">${m+1}月</th>`).join("")}</tr></thead>
+        <tbody>${rows.join("")}</tbody>
+      </table>
+    </div>
+  </div>`;
+}
+
+/* ---------------- table ---------------- */
+const objs = [...new Set(DATA.tasks.map(t=>t.obj))];
+const grps = [...new Set(DATA.tasks.map(t=>t.grp))];
+const opt = (arr, cur) => arr.map(v=>`<option value="${esc(v)}" ${v===cur?"selected":""}>${esc(v)}</option>`).join("");
+
+function viewTable(){
+  const f = S.filters;
+  return `<div class="panel">
+    <div class="sec"><h3><i></i>任务清单</h3><span id="tcount"></span></div>
+    <div class="filters">
+      <input id="f-q" placeholder="搜索任务 / 交付物 / 备注…" value="${esc(f.q)}">
+      <select id="f-obj"><option value="">全部对象</option>${opt(objs,f.obj)}</select>
+      <select id="f-grp"><option value="">全部职能组</option>${opt(grps,f.grp)}</select>
+      <select id="f-st"><option value="">全部状态</option>${opt(STATUS,f.st)}</select>
+      <select id="f-mon"><option value="">全部月份</option>${Array.from({length:12},(_,i)=>i+1).map(m=>`<option value="${m}" ${String(m)===f.mon?"selected":""}>${m}月</option>`).join("")}</select>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <thead><tr><th>#</th><th>对象</th><th>职能组</th><th>计划月</th><th>任务内容</th><th>交付物</th><th>状态</th><th>负责人</th><th>完成日期</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>`;
+}
+
+function filteredTasks(){
+  const f = S.filters;
+  return S.tasks.filter(t=>{
+    if (f.obj && t.obj!==f.obj) return false;
+    if (f.grp && t.grp!==f.grp) return false;
+    if (f.st && t.status!==f.st) return false;
+    if (f.mon && String(t.month)!==String(f.mon)) return false;
+    if (f.q){
+      const hay = [t.task,t.deliv,t.obj,t.grp,t.note,t.owner].join(" ").toLowerCase();
+      if (!hay.includes(f.q.toLowerCase())) return false;
+    }
+    return true;
+  });
+}
+
+function renderRows(){
+  const rows = filteredTasks();
+  $("#rows").innerHTML = rows.map(t=>`<tr data-act="open-task" data-id="${t.id}">
+    <td class="num">${t.id}</td>
+    <td>${esc(t.obj)}</td>
+    <td class="mut">${esc(t.grp)}</td>
+    <td class="ctr">${t.month}月</td>
+    <td class="task">${esc(t.task)}</td>
+    <td class="mut">${esc(t.deliv||"—")}</td>
+    <td><select class="inline" data-task-status="${t.id}">${STATUS.map(s=>`<option ${s===t.status?"selected":""}>${s}</option>`).join("")}</select></td>
+    <td>${esc(t.owner||"—")}</td>
+    <td class="mut">${esc(t.done||"—")}</td>
+  </tr>`).join("") || `<tr><td colspan="9"><div class="empty-state">没有符合条件的任务</div></td></tr>`;
+  $("#tcount").textContent = `筛选结果 ${rows.length} / ${S.tasks.length} 项`;
+}
+
+function wireFilters(){
+  $("#f-q").addEventListener("input", e=>{ S.filters.q = e.target.value.trim(); renderRows(); });
+  ["obj","grp","st","mon"].forEach(k=>{
+    $("#f-"+k).addEventListener("change", e=>{ S.filters[k] = e.target.value; renderRows(); });
+  });
+}
+
+/* ---------------- acceptance ---------------- */
+function viewAccept(){
+  const acc = acceptance();
+  const done = acc.filter(m=>m.status==="已完成").length;
+  const p = acc.length ? Math.round(done/acc.length*100) : 0;
+  const ms = milestones();
+  const rows = list => list.map(m=>`<tr>
+      <td class="num">${m.id}</td>
+      <td class="task">${esc(m.name)}</td>
+      <td class="ctr">${esc(m.when)}</td>
+      <td class="mut">${esc(m.criteria)}</td>
+      <td class="mut">${esc(m.deliv)}</td>
+      <td><select class="inline" data-mile-status="${m.id}">${["未开始","进行中","已完成","风险"].map(s=>`<option ${s===m.status?"selected":""}>${s}</option>`).join("")}</select></td>
+    </tr>`).join("");
+  return `<div class="panel" style="margin-bottom:14px">
+    <div class="sec"><h3><i></i>A 版验收进度</h3><span>${done} / ${acc.length} 项已完成</span></div>
+    <div class="track"><i style="width:${p}%"></i></div>
+    <div class="note-line" style="margin-top:8px">完成率 ${p}% · 验收项以交付物通过评审为准</div>
+  </div>
+  <div class="panel" style="margin-bottom:14px">
+    <div class="sec"><h3><i></i>季度里程碑</h3><span>4 个节点</span></div>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>#</th><th>事项</th><th>时点</th><th>判定标准</th><th>交付物</th><th>状态</th></tr></thead><tbody>${rows(ms)}</tbody></table></div>
+  </div>
+  <div class="panel">
+    <div class="sec"><h3><i></i>A 版验收项</h3><span>15 项 · 全年验收</span></div>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>#</th><th>验收项</th><th>时点</th><th>判定标准</th><th>交付物</th><th>状态</th></tr></thead><tbody>${rows(acc)}</tbody></table></div>
+  </div>`;
+}
+
+/* ---------------- parts ---------------- */
+function viewParts(){
+  const rows = S.parts.map(p=>`<tr>
+    <td class="num">${p.id}</td>
+    <td><b style="font-weight:600">${esc(p.name)}</b><div class="note-line">${esc(p.spec)}</div></td>
+    <td class="mut">${esc(p.module)}</td>
+    <td class="ctr">${esc(p.src)}</td>
+    <td class="ctr">${esc(p.t1)}</td><td class="ctr">${esc(p.t2)}</td><td class="ctr">${esc(p.t3)}</td><td class="ctr">${esc(p.t4)}</td>
+    <td class="mut">${esc(p.note||"—")}</td>
+    <td><select class="inline" data-part-status="${p.id}">${["未启动","询价中","已下单","到货中","验证中","已齐套","风险"].map(s=>`<option ${s===p.status?"selected":""}>${s}</option>`).join("")}</select></td>
+  </tr>`).join("");
+  return `<div class="panel">
+    <div class="sec"><h3><i></i>配件与外购件 · 25 项</h3><span>打样 → 到货 → 验证 → A 版齐套</span></div>
+    <div class="note-line" style="margin-bottom:10px">长周期件（电池、馈通、连接器）2 月须先下单；齐套节点统一在 7 月。</div>
+    <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>#</th><th>配件 / 外购件</th><th>模块</th><th>来源</th><th>打样</th><th>到货</th><th>验证</th><th>齐套</th><th>备注</th><th>状态</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>
+  </div>`;
+}
+
+/* ---------------- risk ---------------- */
+function viewRisk(){
+  const cards = S.risks.map(r=>`<div class="risk-card">
+    <div class="top"><b>${esc(r.name)}</b><span class="lv lv-${esc(r.level)}">${esc(r.level)}</span></div>
+    <p>${esc(r.action)}</p>
+    <div class="meta">后果：${esc(r.effect)}</div>
+    <div class="foot">
+      <span>${esc(r.owner)}</span><span>·</span><span>${esc(r.when)}</span>
+      <span style="margin-left:auto"><select class="inline" data-risk-status="${r.id}">${["监控中","已触发","已关闭"].map(s=>`<option ${s===r.status?"selected":""}>${s}</option>`).join("")}</select></span>
+    </div>
+  </div>`).join("");
+  return `<div class="panel">
+    <div class="sec"><h3><i></i>主要风险与对策</h3><span>${S.risks.length} 条 · 高 3 / 中 6 / 低 1</span></div>
+    <div class="grid3">${cards}</div>
+  </div>`;
+}
+
+/* ---------------- modal ---------------- */
+function openTask(id){
+  const t = S.tasks.find(x=>x.id===id);
+  if (!t) return;
+  openModal(`
+    <div class="modal-head"><span class="tag">${esc(t.obj)}</span><span class="mt">${esc(t.grp)} · ${t.month} 月</span></div>
+    <h2>${esc(t.task)}</h2>
+    <div class="kvs">
+      <div><b>交付物</b><span>${esc(t.deliv||"—")}</span></div>
+      <div><b>依赖 / 配合</b><span>${esc(t.dep||"—")}</span></div>
+    </div>
+    <div class="form">
+      <label>状态
+        <select id="m-status">${STATUS.map(s=>`<option ${s===t.status?"selected":""}>${s}</option>`).join("")}</select>
+      </label>
+      <div class="row2">
+        <label>负责人<input id="m-owner" value="${esc(t.owner)}" placeholder="姓名"></label>
+        <label>完成日期<input id="m-done" type="date" value="${esc(t.done)}"></label>
+      </div>
+      <label>备注<textarea id="m-note" rows="3" placeholder="进展、卡点、下一步…">${esc(t.note)}</textarea></label>
+    </div>
+    <div class="modal-actions">
+      <button class="btn ghost" data-close>取消</button>
+      <button class="btn" id="m-save">保存</button>
+    </div>
+  `);
+  $("#m-save").addEventListener("click", ()=>{
+    t.status = $("#m-status").value;
+    t.owner = $("#m-owner").value.trim();
+    t.done = $("#m-done").value;
+    t.note = $("#m-note").value.trim();
+    if (t.status==="已完成" && !t.done) t.done = today();
+    persist(); closeModal(); render(); toast("已保存");
+  });
+}
+
+function openModal(html){
+  $("#modal-root").innerHTML = `<div class="overlay" data-close><div class="dialog">${html}</div></div>`;
+  $(".dialog").addEventListener("click", e=> e.stopPropagation());
+  document.body.classList.add("lock");
+}
+function closeModal(){
+  $("#modal-root").innerHTML = "";
+  document.body.classList.remove("lock");
+}
+
+/* ---------------- toast ---------------- */
+let toastTimer;
+function toast(msg){
+  const el = $("#toast");
+  el.textContent = msg; el.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=> el.classList.remove("on"), 1800);
+}
+
+/* ---------------- events ---------------- */
+document.addEventListener("click", e=>{
+  const go = e.target.closest("[data-goto]");
+  if (go){ S.view = go.dataset.goto; location.hash = S.view; render(); return; }
+  const tab = e.target.closest(".tab");
+  if (tab){ S.view = tab.dataset.view; location.hash = S.view; render(); return; }
+  const chip = e.target.closest(".mchip");
+  if (chip){ S.month = Number(chip.dataset.month); persist(); render(); return; }
+  if (e.target.closest("[data-close]")){ closeModal(); return; }
+  const item = e.target.closest("[data-act='open-task']");
+  if (item && !e.target.closest("select,input,textarea,button")){
+    openTask(Number(item.dataset.id)); return;
+  }
+});
+
+document.addEventListener("change", e=>{
+  const ts = e.target.dataset.taskStatus;
+  if (ts){
+    const t = S.tasks.find(x=>x.id===Number(ts));
+    if (t){ t.status = e.target.value; if (t.status==="已完成" && !t.done) t.done = today(); persist(); render(); toast("状态已更新"); }
+    return;
+  }
+  const ms = e.target.dataset.mileStatus;
+  if (ms){
+    const m = S.miles.find(x=>x.id===Number(ms));
+    if (m){ m.status = e.target.value; persist(); render(); toast("状态已更新"); }
+    return;
+  }
+  const ps = e.target.dataset.partStatus;
+  if (ps){
+    const p = S.parts.find(x=>x.id===Number(ps));
+    if (p){ p.status = e.target.value; persist(); render(); toast("状态已更新"); }
+    return;
+  }
+  const rs = e.target.dataset.riskStatus;
+  if (rs){
+    const r = S.risks.find(x=>x.id===Number(rs));
+    if (r){ r.status = e.target.value; persist(); render(); toast("状态已更新"); }
+  }
+});
+
+document.addEventListener("keydown", e=>{ if (e.key==="Escape") closeModal(); });
+
+/* ---------------- export / import / reset ---------------- */
+$("#btn-export").addEventListener("click", ()=>{
+  const payload = {
+    app:"SNM-2027-task-manager", version:1, exportedAt:new Date().toISOString(),
+    month:S.month,
+    tasks:S.tasks.map(t=>({id:t.id,status:t.status,owner:t.owner,done:t.done,note:t.note})),
+    miles:S.miles.map(m=>({id:m.id,status:m.status})),
+    parts:S.parts.map(p=>({id:p.id,status:p.status})),
+    risks:S.risks.map(r=>({id:r.id,status:r.status}))
+  };
+  const blob = new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `SNM-2027-任务进度-${today()}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast("已导出进度 JSON");
+});
+
+$("#btn-import").addEventListener("click", ()=> $("#file").click());
+$("#file").addEventListener("change", e=>{
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try{
+      const raw = JSON.parse(reader.result);
+      if (!raw || !raw.tasks) throw new Error("格式不对");
+      const mt = new Map(S.tasks.map(x=>[x.id,x]));
+      raw.tasks.forEach(r=>{ const t = mt.get(r.id); if(t){ t.status=r.status||t.status; t.owner=r.owner||""; t.done=r.done||""; t.note=r.note||""; } });
+      const mm = new Map(S.miles.map(x=>[x.id,x]));
+      (raw.miles||[]).forEach(r=>{ const m = mm.get(r.id); if(m) m.status=r.status||m.status; });
+      const mp = new Map(S.parts.map(x=>[x.id,x]));
+      (raw.parts||[]).forEach(r=>{ const p = mp.get(r.id); if(p) p.status=r.status||p.status; });
+      const mr = new Map(S.risks.map(x=>[x.id,x]));
+      (raw.risks||[]).forEach(r=>{ const x = mr.get(r.id); if(x) x.status=r.status||x.status; });
+      if (raw.month) S.month = raw.month;
+      persist(); render(); toast("已导入 " + raw.tasks.length + " 条任务进度");
+    }catch(err){ toast("导入失败：文件格式不正确"); }
+    e.target.value = "";
+  };
+  reader.readAsText(file);
+});
+
+$("#btn-reset").addEventListener("click", ()=>{
+  if (!confirm("确定清空本机保存的全部进度与备注？此操作不可撤销。")) return;
+  localStorage.removeItem(STORE);
+  location.reload();
+});
+
+window.addEventListener("hashchange", ()=>{
+  const h = location.hash.replace("#","");
+  if (["dash","board","gantt","table","accept","parts","risk"].includes(h) && h!==S.view){
+    S.view = h; render();
+  }
+});
+
+/* ---------------- init ---------------- */
+(function init(){
+  const h = location.hash.replace("#","");
+  if (["dash","board","gantt","table","accept","parts","risk"].includes(h)) S.view = h;
+  render();
+})();
+</script>
+</body>
+</html>
