@@ -46,4 +46,10 @@ if __name__ == "__main__":
         target = pathlib.Path(argv[1])
         if not target.is_absolute():
             target = ROOT / target
-    print("已生成", build(target))
+    out = build(target)
+    # 同步一份到仓库根目录，供 GitHub Pages 直接发布（main / root）
+    pages = ROOT / "index.html"
+    if pages.resolve() != out.resolve():
+        pages.write_text(out.read_text(encoding="utf-8"), encoding="utf-8")
+        print("已同步", pages)
+    print("已生成", out)
