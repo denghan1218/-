@@ -1,3 +1,17 @@
+# ---- 生成物（由源文件构建，不进仓库）----
+# python3 build_web.py  → 生成单文件网页
+枫翎SNM研发任务管理器.html
+dist/
+webroot/
+# 部署包
+*.zip
+# python3 build.py → 由 source.xlsx 生成 Excel
+SNM闭环双侧A版产品2027研发任务管理器.xlsx
+
+# ---- 截图/二维码等临时素材 ----
+*.png
+
+# ---- 系统与工具 ----
 .DS_Store
 *.log
 __pycache__/
