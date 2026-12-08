@@ -1100,7 +1100,9 @@ function openModal(html){
   $("#modal-root").innerHTML = `<div class="overlay" data-close><div class="dialog">${html}</div></div>`;
   $(".dialog").addEventListener("click", e=>{
     e.stopPropagation();
-    if (e.target.closest("[data-close]")) closeModal();
+    const btn = e.target.closest("[data-close]");
+    /* 注意：overlay 也带 data-close，且是 .dialog 的祖先，所以必须确认按钮在弹窗内部 */
+    if (btn && btn.closest(".dialog")) closeModal();
   });
   document.body.classList.add("lock");
 }

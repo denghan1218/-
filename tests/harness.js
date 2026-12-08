@@ -201,6 +201,13 @@ async function runK(){
     q("#login-form").dispatchEvent(new Event("submit")); await sleep(120);
     ok("新密码可登录", !!ME && ME.u === "wangxm", ME && ME.u);
 
+    /* 弹窗内点击不应关闭（曾经的 bug：点一下就关） */
+    openTask(S.tasks[1].id); await sleep(60);
+    const before = !!q(".dialog");
+    q(".kvs").click(); await sleep(20);
+    q(".dialog h2").click(); await sleep(20);
+    ok("点弹窗内部不关闭", before && !!q(".dialog"));
+
     /* 弹窗取消（曾经的 bug） */
     openTask(S.tasks[0].id); await sleep(60);
     const cancel = q(".dialog [data-close]");
@@ -215,6 +222,8 @@ async function runK(){
     const t = S.tasks[0];
     openTask(t.id); await sleep(60);
     ok("管理员可编辑任务内容", !!q("#m-task") && !!q("#m-deliv") && !!q("#m-dep"));
+    q("#m-note").click(); await sleep(20);
+    ok("点输入框不会关闭弹窗", !!q("#m-task"));
     q("#m-task").value = "改写后的任务标题";
     q("#m-deliv").value = "改写后的交付物";
     q("#m-save").click(); await sleep(80);
