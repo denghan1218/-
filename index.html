@@ -404,9 +404,15 @@ table.tbl tr.row-late td{background:#FFF8F6}
 .linkbtn:hover{color:var(--brand)}
 .login-card h1{margin:18px 0 8px;font-family:var(--serif);font-size:30px;letter-spacing:.02em}
 .login-card .login-sub code{background:var(--bg2);padding:1px 5px;border-radius:2px;color:var(--ink)}
+
+/* offline / config banner */
+#net-banner{display:none;position:sticky;top:68px;z-index:39;background:#FBEDEA;color:#A32B1C;border-bottom:1px solid #F0C4BC;padding:10px 28px;font-size:12.5px;line-height:1.5}
+#net-banner:not([hidden]){display:block}
+body.locked #net-banner{top:0}
 </style>
 </head>
 <body>
+<div id="net-banner" hidden></div>
 <div id="login-root" hidden></div>
 <header class="topbar">
   <div class="wrap bar">
@@ -428,7 +434,7 @@ table.tbl tr.row-late td{background:#FFF8F6}
     <div class="actions">
       <button class="btn ghost sm" id="btn-export">导出</button>
       <button class="btn ghost sm" id="btn-import">导入</button>
-      <button class="btn ghost sm" id="btn-reset" title="清除本机保存的进度">重置</button>
+      <button class="btn ghost sm" id="btn-reset" title="本地一键清空已关闭；请在 Supabase 控制台处理">重置</button>
       <div class="me" id="me"></div>
       <input type="file" id="file" accept=".json,application/json" hidden>
     </div>
@@ -439,14 +445,35 @@ table.tbl tr.row-late td{background:#FFF8F6}
 
 <footer class="wrap page-foot">
   <span>枫翎医疗 Fenlink ｜ SNM 闭环双侧可充电植入式骶神经刺激系统 · A 版 ｜ 2027.01 — 2027.12</span>
-  <span>数据保存在本机浏览器（localStorage），换电脑请用「导出 / 导入」迁移</span>
+  <span>业务数据存 Supabase；plan / groups / people 为前端静态参考。换环境请配置 URL / anon key</span>
 </footer>
 
 <div id="modal-root"></div>
 <div id="toast"></div>
 
+
+<script type="module">
+  // Placeholders — replace exactly: https://cqejrpuhhxxqhpkvhruf.supabase.co  eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNxZWpycHVoaHh4cWhwa3ZocnVmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3MjEzNjUsImV4cCI6MjExMjI5NzM2NX0.SyTLEVi5edV0Xta_ppJr3a359F8M-TFagRRGGdDlr8Q
+  const SUPABASE_URL = "https://cqejrpuhhxxqhpkvhruf.supabase.co";
+  const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNxZWpycHVoaHh4cWhwa3ZocnVmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3MjEzNjUsImV4cCI6MjExMjI5NzM2NX0.SyTLEVi5edV0Xta_ppJr3a359F8M-TFagRRGGdDlr8Q";
+  window.SB_URL = SUPABASE_URL;
+  window.SB_ANON_KEY = SUPABASE_ANON_KEY;
+  try {
+    if (SUPABASE_URL.includes("%%") || SUPABASE_ANON_KEY.includes("%%")) {
+      window.dispatchEvent(new Event("sb-error"));
+    } else {
+      const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2");
+      window.sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      window.dispatchEvent(new Event("sb-ready"));
+    }
+  } catch (e) {
+    console.error("Supabase bootstrap failed", e);
+    window.dispatchEvent(new Event("sb-error"));
+  }
+</script>
+
 <script>
-const DATA = {
+const DATA = /*__DATA__*/{
  "tasks": [
   {
    "id": 1,
@@ -3243,17 +3270,20 @@ const DATA = {
   }
  ]
 };
+/*__APP__*/
 /* =========================================================
    枫翎医疗 · 2027 研发任务管理器  —  应用脚本
-   单文件离线应用：数据在 DATA（构建时注入），进度存本机浏览器
+   Supabase 云端数据；plan / groups / people 仍来自 DATA
    ========================================================= */
 
 const YEAR    = 2027;
 const STATUS  = ["未开始","进行中","阻塞","已完成"];
-const STORE   = "snm-tm-2027-v1";
-const SES     = "snm-tm-2027-session";
+const STORE   = "snm-tm-2027-prefs";
 const VIEWS   = ["dash","month","board","gantt","table","accept","parts","risk","log"];
 const USERS   = DATA.users || [];
+const EMAIL_DOMAIN = "fenlink.local";
+const SB_PLACEHOLDER_URL = "https://cqejrpuhhxxqhpkvhruf.supabase.co";
+const SB_PLACEHOLDER_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNxZWpycHVoaHh4cWhwa3ZocnVmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3MjEzNjUsImV4cCI6MjExMjI5NzM2NX0.SyTLEVi5edV0Xta_ppJr3a359F8M-TFagRRGGdDlr8Q";
 
 /* ---------- 小工具 ---------- */
 const $  = (s,r=document)=>r.querySelector(s);
@@ -3263,13 +3293,6 @@ const pad2 = n => String(n).padStart(2,"0");
 const localDate = (d=new Date()) => `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
 const today = () => localDate();
 const nowStr = () => { const d=new Date(); return `${localDate(d)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
-/* 说明：这是「界面门禁」用的轻量校验，不是加密。账号口令仅用于区分操作人。 */
-const hash = s => {
-  let h = 0x811c9dc5;
-  const str = "fenlink::" + s;
-  for (let i=0;i<str.length;i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
-  return h.toString(16).padStart(8,"0");
-};
 const monthIndexOf = iso => { if(!iso) return 0; const d=new Date(iso+"T00:00:00"); return (d.getFullYear()-YEAR)*12 + d.getMonth()+1; };
 
 const cls = v => ({"未开始":"idle","进行中":"doing","阻塞":"block","已完成":"done",
@@ -3279,30 +3302,61 @@ const dotCls = v => ({"未开始":"d-idle","进行中":"d-doing","阻塞":"d-blo
 const pill = v => `<span class="pill p-${cls(v)}">${esc(v)}</span>`;
 const roleName = r => r==="admin" ? "管理员" : r==="member" ? "工程师" : "游客";
 
-/* ---------- 身份 ---------- */
-function pwOf(acc){
-  let u, base = "";
-  if (typeof acc === "string"){
-    u = acc;
-    const a = allUsers().find(x => x.u === u);
-    base = a ? a.pw : "";
-  } else if (acc){
-    u = acc.u; base = acc.pw || "";
-  }
-  return (S.pw && S.pw[u]) || base;
+function toEmail(u){
+  const s = String(u||"").trim().toLowerCase();
+  if (!s) return "";
+  return s.includes("@") ? s : `${s}@${EMAIL_DOMAIN}`;
 }
-
-let ME = readSession();
-
-function readSession(){
+function fmtAuditAt(v){
+  if (!v) return nowStr();
   try{
-    const s = JSON.parse(localStorage.getItem(SES) || "null");
-    if (s && s.u && (s.role==="admin" || s.role==="member" || s.role==="guest")) return s;
-  }catch(e){}
-  return null;
+    const d = new Date(v);
+    if (isNaN(d)) return String(v);
+    return new Intl.DateTimeFormat("zh-CN", {
+      timeZone: "Asia/Shanghai", year:"numeric", month:"2-digit", day:"2-digit",
+      hour:"2-digit", minute:"2-digit", hour12:false
+    }).format(d).replace(/\//g, "-");
+  }catch(e){ return String(v); }
 }
-function writeSession(s){ try{ localStorage.setItem(SES, JSON.stringify(s)); }catch(e){} ME = s; }
-function clearSession(){ try{ localStorage.removeItem(SES); }catch(e){} ME = null; }
+
+/* ---------- 离线 / 云端状态 ---------- */
+let CLOUD = { ready:false, ok:false, reason:"", realtime:null };
+function cloudConfigured(){
+  const url = (window.SB_URL || SB_PLACEHOLDER_URL || "");
+  const key = (window.SB_ANON_KEY || SB_PLACEHOLDER_KEY || "");
+  return url && key && !url.includes("%%") && !key.includes("%%") && !!window.sb;
+}
+function setOffline(msg){
+  CLOUD.ok = false;
+  CLOUD.reason = msg || "离线或无法连接 Supabase";
+  const el = $("#net-banner");
+  if (el){
+    el.hidden = false;
+    el.textContent = CLOUD.reason + " · 当前为只读本地快照，写入不会同步到云端。";
+  }
+}
+function clearOffline(){
+  CLOUD.ok = true;
+  CLOUD.reason = "";
+  const el = $("#net-banner");
+  if (el) el.hidden = true;
+}
+function waitSb(ms=10000){
+  if (window.sb) return Promise.resolve(window.sb);
+  return new Promise(resolve=>{
+    let done=false;
+    const finish = v=>{ if(done) return; done=true; resolve(v); };
+    const t = setTimeout(()=>finish(window.sb||null), ms);
+    window.addEventListener("sb-ready", ()=>{ clearTimeout(t); finish(window.sb||null); }, {once:true});
+    window.addEventListener("sb-error", ()=>{ clearTimeout(t); finish(null); }, {once:true});
+  });
+}
+
+/* ---------- 身份 ---------- */
+let ME = null;
+
+function writeSession(s){ ME = s; }
+function clearSession(){ ME = null; }
 
 const isAdmin  = () => !!ME && ME.role==="admin";
 const isMember = () => !!ME && ME.role==="member";
@@ -3310,69 +3364,255 @@ const isGuest  = () => !ME || ME.role==="guest";
 const ownerText   = t => t.ownerGrp ? (t.ownerName ? `${t.ownerGrp} · ${t.ownerName}` : t.ownerGrp) : "";
 const canEditTask = t => isAdmin() || (isMember() && !!t.ownerGrp && t.ownerGrp === ME.group);
 const canClaim    = t => isMember() && !t.ownerGrp && t.status!=="已完成";
-const canManage   = () => isAdmin();          /* 里程碑 / 配件 / 风险 = 全局项 */
+const canManage   = () => isAdmin();
+const canWriteCloud = () => CLOUD.ok && cloudConfigured() && !isGuest() && !!ME && ME.id;
+
+/* ---------- 字段映射 ---------- */
+function mapTaskRow(r){
+  return {
+    id: Number(r.id),
+    obj: r.obj||"", grp: r.grp||"",
+    month: Number(r.month)||1, week: Number(r.week)||1,
+    task: r.task||"", deliv: r.deliv||"", dep: r.dep||"",
+    start: r.start_date || r.start || "",
+    status: r.status || "未开始",
+    ownerGrp: r.owner_grp != null ? r.owner_grp : (r.ownerGrp||""),
+    ownerName: r.owner_name != null ? r.owner_name : (r.ownerName||""),
+    done: r.done_date || r.done || "",
+    note: r.note||"",
+    by: "", at: r.updated_at ? fmtAuditAt(r.updated_at) : ""
+  };
+}
+function taskToRow(t){
+  const row = {
+    id: Number(t.id),
+    obj: t.obj, grp: t.grp,
+    month: Number(t.month)||1, week: Number(t.week)||1,
+    task: t.task, deliv: t.deliv||"", dep: t.dep||"",
+    start_date: t.start || null,
+    status: t.status || "未开始",
+    owner_grp: t.ownerGrp || "",
+    owner_name: t.ownerName || "",
+    done_date: t.done || null,
+    note: t.note || ""
+  };
+  if (ME && ME.id) row.updated_by = ME.id;
+  return row;
+}
+function mapMileRow(r){
+  return {
+    id: Number(r.id), kind: r.kind||"", name: r.name||"",
+    when: r.when||"", criteria: r.criteria||"", deliv: r.deliv||"",
+    note: r.note||"", status: r.status||"未开始"
+  };
+}
+function mapPartRow(r){
+  return {
+    id: Number(r.id), name: r.name||"", module: r.module||"", src: r.src||"",
+    spec: r.spec||"", t1: r.t1||"", t2: r.t2||"", t3: r.t3||"", t4: r.t4||"",
+    note: r.note||"", status: r.status||"未启动"
+  };
+}
+function mapRiskRow(r){
+  return {
+    id: Number(r.id), name: r.name||"", effect: r.effect||"", level: r.level||"中",
+    action: r.action||"", owner: r.owner||"", when: r.when||"",
+    note: r.note||"", status: r.status||"监控中"
+  };
+}
+function mapAuditRow(r){
+  return {
+    at: fmtAuditAt(r.at),
+    by: r.uname || r.by || "",
+    role: "",
+    act: r.action || r.act || "",
+    target: String(r.target||""),
+    from: r.from_v != null ? r.from_v : (r.from||""),
+    to: r.to_v != null ? r.to_v : (r.to||"")
+  };
+}
 
 /* ---------- 状态 ---------- */
-let S = hydrate();
-
-function hydrate(){
-  const dataUsers = JSON.parse(JSON.stringify(DATA.users || []));
-  const tasks = DATA.tasks.map(t => ({...t, status:"未开始", ownerGrp:"", ownerName:"", done:"", note:"", week:t.week||1, start:t.start||"", by:"", at:""}));
-  const miles = DATA.miles.map(m => ({...m, status:"未开始"}));
-  const parts = DATA.parts.map(p => ({...p, status:"未启动"}));
-  const risks = DATA.risks.map(r => ({...r, status:"监控中"}));
-  let month = 0, view = "dash", refDate = "", audit = [], pw = {}, rawUsers = dataUsers;
-  const filters = {q:"", obj:"", grp:"", st:"", mon:""};
+function emptyState(){
+  let month=0, view="dash", refDate="";
   try{
     const raw = JSON.parse(localStorage.getItem(STORE) || "null");
     if (raw){
-      const mt = new Map(tasks.map(x=>[x.id,x]));
-      (raw.tasks||[]).forEach(r => { const t = mt.get(r.id); if(t){
-        t.status=r.status||t.status; t.done=r.done||"";
-        if (r.ownerGrp !== undefined){ t.ownerGrp=r.ownerGrp||""; t.ownerName=r.ownerName||""; }
-        else if (r.owner){ if (String(r.owner).endsWith("组")) t.ownerGrp=r.owner; else t.ownerName=r.owner; }
-        t.note=r.note||""; t.week=r.week||t.week; t.start=r.start||t.start; t.by=r.by||""; t.at=r.at||"";
-      }});
-      if (raw.pw && typeof raw.pw === "object") pw = raw.pw;
-      if (Array.isArray(raw.users)) rawUsers = raw.users.concat(dataUsers.filter(u=>!raw.users.some(x=>x.u===u.u)));
-      const mm = new Map(miles.map(x=>[x.id,x]));
-      (raw.miles||[]).forEach(r => { const m = mm.get(r.id); if(m) m.status=r.status||m.status; });
-      const mp = new Map(parts.map(x=>[x.id,x]));
-      (raw.parts||[]).forEach(r => { const p = mp.get(r.id); if(p) p.status=r.status||p.status; });
-      const mr = new Map(risks.map(x=>[x.id,x]));
-      (raw.risks||[]).forEach(r => { const x = mr.get(r.id); if(x) x.status=r.status||x.status; });
       if (raw.month) month = raw.month;
       if (raw.refDate) refDate = raw.refDate;
-      if (Array.isArray(raw.audit)) audit = raw.audit;
+      if (raw.view && VIEWS.includes(raw.view)) view = raw.view;
     }
   }catch(e){}
-  return {tasks, miles, parts, risks, month, view, refDate, audit, filters, pw, users: rawUsers};
+  return {
+    tasks:[], miles:[], parts:[], risks:[], audit:[],
+    month, view, refDate,
+    filters:{q:"", obj:"", grp:"", st:"", mon:""},
+    pw:{}, users: JSON.parse(JSON.stringify(DATA.users||[]))
+  };
+}
+let S = emptyState();
+
+function hydrateFromData(){
+  const tasks = (DATA.tasks||[]).map(t => mapTaskRow({
+    ...t, start_date:t.start, status:"未开始", owner_grp:"", owner_name:"", done_date:"", note:""
+  }));
+  const miles = (DATA.miles||[]).map(m => ({...m, status:"未开始"}));
+  const parts = (DATA.parts||[]).map(p => ({...p, status:"未启动"}));
+  const risks = (DATA.risks||[]).map(r => ({...r, status:"监控中"}));
+  S.tasks = tasks; S.miles = miles; S.parts = parts; S.risks = risks; S.audit = [];
+  return S;
+}
+
+async function hydrateFromCloud(){
+  const sb = window.sb;
+  const [tRes, mRes, pRes, rRes, aRes] = await Promise.all([
+    sb.from("tasks").select("*").order("id"),
+    sb.from("milestones").select("*").order("id"),
+    sb.from("parts").select("*").order("id"),
+    sb.from("risks").select("*").order("id"),
+    sb.from("audit").select("*").order("at", {ascending:false}).limit(200)
+  ]);
+  const err = tRes.error || mRes.error || pRes.error || rRes.error || aRes.error;
+  if (err) throw err;
+  if (!tRes.data || !tRes.data.length) throw new Error("云端任务表为空（可能尚未执行 02-seed.sql）");
+  S.tasks = tRes.data.map(mapTaskRow);
+  S.miles = (mRes.data||[]).map(mapMileRow);
+  S.parts = (pRes.data||[]).map(mapPartRow);
+  S.risks = (rRes.data||[]).map(mapRiskRow);
+  S.audit = (aRes.data||[]).map(mapAuditRow);
+  clearOffline();
+  return S;
+}
+
+async function loadData(){
+  if (cloudConfigured()){
+    try{
+      await hydrateFromCloud();
+      return "cloud";
+    }catch(e){
+      console.warn("hydrate cloud failed", e);
+      setOffline("无法读取云端数据：" + (e.message || e.hint || "网络/权限错误"));
+      hydrateFromData();
+      return "fallback";
+    }
+  }
+  setOffline("尚未配置 Project URL / anon key，请检查 template.html 中的 SUPABASE_URL / SUPABASE_ANON_KEY");
+  hydrateFromData();
+  return "local";
 }
 
 function persist(){
   try{
-    localStorage.setItem(STORE, JSON.stringify({
-      month:S.month, refDate:S.refDate,
-      tasks:S.tasks.map(t=>({id:t.id,status:t.status,ownerGrp:t.ownerGrp,ownerName:t.ownerName,done:t.done,note:t.note,week:t.week,start:t.start,month:t.month,by:t.by,at:t.at})),
-      pw:S.pw,
-      users:S.users,
-      miles:S.miles.map(m=>({id:m.id,status:m.status})),
-      parts:S.parts.map(p=>({id:p.id,status:p.status})),
-      risks:S.risks.map(r=>({id:r.id,status:r.status})),
-      audit:S.audit.slice(0,300)
-    }));
-  }catch(e){ toast("本地保存失败（浏览器限制）"); }
+    localStorage.setItem(STORE, JSON.stringify({month:S.month, refDate:S.refDate, view:S.view}));
+  }catch(e){}
 }
 
-/* 写一条操作记录 + 在任务上留痕 */
+async function saveTask(t, {upsert=false}={}){
+  if (!canWriteCloud()) return false;
+  const row = taskToRow(t);
+  const q = upsert
+    ? window.sb.from("tasks").upsert(row)
+    : window.sb.from("tasks").update(row).eq("id", row.id);
+  const { error } = await q;
+  if (error){ console.error(error); toast("任务保存失败：" + error.message); setOffline(error.message); return false; }
+  return true;
+}
+async function saveMile(m){
+  if (!canWriteCloud()) return false;
+  const { error } = await window.sb.from("milestones").update({ status:m.status }).eq("id", m.id);
+  if (error){ toast("里程碑保存失败：" + error.message); return false; }
+  return true;
+}
+async function savePart(p){
+  if (!canWriteCloud()) return false;
+  const { error } = await window.sb.from("parts").update({ status:p.status }).eq("id", p.id);
+  if (error){ toast("配件保存失败：" + error.message); return false; }
+  return true;
+}
+async function saveRisk(r){
+  if (!canWriteCloud()) return false;
+  const { error } = await window.sb.from("risks").update({ status:r.status }).eq("id", r.id);
+  if (error){ toast("风险保存失败：" + error.message); return false; }
+  return true;
+}
+
+/* 写一条操作记录（云端 audit + 本地列表） */
 function note(act, target, from, to){
   const who = ME ? ME.name : "未登录";
-  S.audit.unshift({at:nowStr(), by:who, role:ME?ME.role:"guest", act, target:String(target||""), from:String(from==null?"":from), to:String(to==null?"":to)});
+  const row = {at:nowStr(), by:who, role:ME?ME.role:"guest", act, target:String(target||""), from:String(from==null?"":from), to:String(to==null?"":to)};
+  S.audit.unshift(row);
   if (S.audit.length > 300) S.audit.length = 300;
+  if (canWriteCloud()){
+    window.sb.from("audit").insert({
+      uid: ME.id,
+      uname: ME.name || ME.username || who,
+      action: act,
+      target: String(target||""),
+      from_v: String(from==null?"":from),
+      to_v: String(to==null?"":to)
+    }).then(({error})=>{ if (error) console.warn("audit insert", error); });
+  }
 }
 function stamp(t){ t.by = ME ? ME.name : t.by; t.at = nowStr(); }
 function lastLogOf(t){
   return S.audit.find(a => a.target === String(t.id) || a.target === t.name);
+}
+
+async function loadProfile(userId){
+  const { data, error } = await window.sb.from("profiles").select("*").eq("id", userId).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+function meFromProfile(p, session){
+  return {
+    id: p.id,
+    u: p.username,
+    username: p.username,
+    name: p.name,
+    role: p.role,
+    group: p.dept || "",
+    dept: p.dept || "",
+    title: p.title || "",
+    at: nowStr(),
+    email: session && session.user ? session.user.email : toEmail(p.username)
+  };
+}
+
+async function applySession(session){
+  if (!session || !session.user){ ME = null; return null; }
+  const p = await loadProfile(session.user.id);
+  if (!p){
+    toast("已登录但缺少 profiles 行，请联系管理员补档");
+    ME = null;
+    return null;
+  }
+  ME = meFromProfile(p, session);
+  return ME;
+}
+
+function startRealtime(){
+  if (!cloudConfigured() || !CLOUD.ok) return;
+  try{
+    if (CLOUD.realtime){ window.sb.removeChannel(CLOUD.realtime); CLOUD.realtime = null; }
+    const reload = async ()=>{
+      try{
+        await hydrateFromCloud();
+        if (ME) render();
+      }catch(e){ console.warn("realtime reload", e); }
+    };
+    CLOUD.realtime = window.sb.channel("tm-changes")
+      .on("postgres_changes", {event:"*", schema:"public", table:"tasks"}, reload)
+      .on("postgres_changes", {event:"*", schema:"public", table:"milestones"}, reload)
+      .on("postgres_changes", {event:"*", schema:"public", table:"parts"}, reload)
+      .on("postgres_changes", {event:"*", schema:"public", table:"risks"}, reload)
+      .subscribe();
+  }catch(e){ console.warn("realtime", e); }
+}
+function stopRealtime(){
+  if (CLOUD.realtime && window.sb){
+    try{ window.sb.removeChannel(CLOUD.realtime); }catch(e){}
+  }
+  CLOUD.realtime = null;
 }
 
 /* ---------- 统计 ---------- */
@@ -3484,6 +3724,7 @@ function paintMe(){
     <button class="btn ghost sm" data-logout>退出</button>`;
 }
 
+
 /* ---------- 登录 ---------- */
 function mergeUsers(list){
   const base = JSON.parse(JSON.stringify(DATA.users || []));
@@ -3493,7 +3734,7 @@ function mergeUsers(list){
 function allUsers(){ return mergeUsers((S && S.users) || []); }
 
 function loginHtml(){
-  const list = allUsers().map(u=>`<li><code>${esc(u.u)}</code><span>${esc(u.name)}</span><em>${u.role==="admin"?esc(u.title||"管理员"):esc(u.group||"工程师")}${u.custom?" · 自建":""}</em></li>`).join("");
+  const list = allUsers().map(u=>`<li><code>${esc(u.u)}</code><span>${esc(u.name)}</span><em>${u.role==="admin"?esc(u.title||"管理员"):esc(u.group||"工程师")}</em></li>`).join("");
   return `<div class="login-screen">
     <div class="login-card">
       <div class="login-brand"><span class="brand-rule"></span>
@@ -3502,7 +3743,7 @@ function loginHtml(){
       <h1>登录</h1>
       <p class="login-sub">用管理员分配的账号登录，系统会记录每一步是谁改的。<br>只看不改，可以直接用游客身份进入。</p>
       <form id="login-form" autocomplete="off">
-        <label>账号<input id="lg-u" placeholder="例如 sarah / alex / hw" spellcheck="false" autocomplete="username"></label>
+        <label>账号<input id="lg-u" placeholder="例如 sarah（对应 sarah@fenlink.local）" spellcheck="false" autocomplete="username"></label>
         <label>口令<input id="lg-p" type="password" placeholder="初始口令 123456" autocomplete="current-password"></label>
         <div class="login-err" id="lg-err"></div>
         <button class="btn login-submit" type="submit">登录</button>
@@ -3510,11 +3751,11 @@ function loginHtml(){
       <button class="btn ghost login-guest" type="button" id="lg-guest">以游客身份浏览（只读）</button>
       <div class="login-reg">还没有账号？<button type="button" class="linkbtn" id="lg-to-reg">注册新账号</button></div>
       <details class="login-acc">
-        <summary>查看可用账号</summary>
+        <summary>查看规划账号</summary>
         <ul>${list}</ul>
-        <div class="login-tip">初始口令均为 <code>123456</code>；CEO（sarah）与研发总监（alex）为管理员，可全局修改；工程师登录后可领取任务、只改自己负责的任务。</div>
+        <div class="login-tip">规划账号需在 Supabase Auth 建好并写 profiles；邮箱约定为 <code>账号@fenlink.local</code>；初始口令建议 <code>123456</code>。</div>
       </details>
-      <div class="login-foot">本地轻量登录：仅用于区分操作人、生成操作记录；数据仍保存在本机浏览器，不作为账号安全机制。</div>
+      <div class="login-foot">账号由 Supabase Auth 校验；权限由数据库 RLS 兜底。anon key 可公开，切勿放入 service_role。</div>
     </div>
   </div>`;
 }
@@ -3536,7 +3777,7 @@ function registerHtml(){
         <button class="btn login-submit" type="submit">创建账号</button>
       </form>
       <div class="login-reg">已有账号？<button type="button" class="linkbtn" id="rg-back">返回登录</button></div>
-      <div class="login-foot">账号保存在本机浏览器，用于区分操作人与生成操作记录；初始密码 123456，请登录后在右上角「改密」修改。</div>
+      <div class="login-foot">将创建 Auth 用户 + profiles（role=member）。部门名必须与任务负责组字面一致。</div>
     </div>
   </div>`;
 }
@@ -3546,32 +3787,43 @@ function showRegister(){
   root.innerHTML = registerHtml();
   root.hidden = false;
   $("#rg-back").addEventListener("click", showLogin);
-  $("#reg-form").addEventListener("submit", e=>{
+  $("#reg-form").addEventListener("submit", async e=>{
     e.preventDefault();
     const name = $("#rg-name").value.trim();
     const dept = $("#rg-dept").value;
     const u = $("#rg-u").value.trim().toLowerCase();
     const title = $("#rg-title").value.trim();
     const err = $("#rg-err");
+    if (!cloudConfigured()){ err.textContent = "尚未配置 Supabase，无法注册。"; return; }
     if (name.length < 1){ err.textContent = "请填写姓名。"; $("#rg-name").focus(); return; }
     if (!/^[a-z0-9_]{3,20}$/.test(u)){ err.textContent = "登录账号用 3–20 位字母/数字/下划线。"; $("#rg-u").focus(); return; }
-    if (allUsers().some(x=>x.u.toLowerCase()===u)){ err.textContent = "这个账号已被占用，换一个。"; $("#rg-u").focus(); return; }
-    const acc = {u, name, role:"member", group:dept, title: title || "工程师", pw: hash("123456"), custom:true};
-    S.users.push(acc);
+    err.textContent = "创建中…";
+    const email = toEmail(u);
+    const password = "123456";
+    const { data, error } = await window.sb.auth.signUp({ email, password });
+    if (error){ err.textContent = error.message; return; }
+    const uid = data.user && data.user.id;
+    if (!uid){ err.textContent = "注册成功但未返回会话，请关闭邮箱确认后重试，或直接登录。"; return; }
+    const { error: pErr } = await window.sb.from("profiles").insert({
+      id: uid, username: u, name, dept, title: title || "工程师", role: "member"
+    });
+    if (pErr){
+      err.textContent = "账号已建，但 profiles 写入失败：" + pErr.message + "（请执行 03-rls-extras.sql）";
+      return;
+    }
+    await applySession(data.session || (await window.sb.auth.getSession()).data.session);
+    if (!ME){ err.textContent = "注册完成，请返回登录。"; return; }
     note("注册账号", u, "", `${name} · ${dept}`);
-    persist();
-    writeSession({u:acc.u, name:acc.name, role:acc.role, group:acc.group||"", title:acc.title||"", at:nowStr()});
-    persist();
     toast(`欢迎 ${name}，初始密码 123456，可在右上角「改密」修改`);
-    boot();
+    await boot();
   });
   const n = $("#rg-name"); if (n) setTimeout(()=>n.focus(), 30);
 }
 
 function showLogin(){
   document.body.classList.add("locked");
-  $("#me").innerHTML = "";
-  $("#view").innerHTML = "";
+  const me = $("#me"); if (me) me.innerHTML = "";
+  const view = $("#view"); if (view) view.innerHTML = "";
   const root = $("#login-root");
   root.innerHTML = loginHtml();
   root.hidden = false;
@@ -3585,35 +3837,43 @@ function hideLogin(){
   root.innerHTML = "";
 }
 function wireLogin(){
-  $("#login-form").addEventListener("submit", e=>{
+  $("#login-form").addEventListener("submit", async e=>{
     e.preventDefault();
     const u = $("#lg-u").value.trim().toLowerCase();
     const p = $("#lg-p").value;
     const err = $("#lg-err");
-    const acc = allUsers().find(x=> x.u.toLowerCase()===u);
-    if (!acc){ err.textContent = "账号不存在，请确认后重试。"; return; }
-    if (hash(p) !== pwOf(acc)){ err.textContent = "口令不正确。"; return; }
+    if (!cloudConfigured()){ err.textContent = "尚未配置 Supabase（URL/anon key 仍是占位符）。"; return; }
+    if (!u || !p){ err.textContent = "请输入账号和口令。"; return; }
+    err.textContent = "登录中…";
+    const { data, error } = await window.sb.auth.signInWithPassword({ email: toEmail(u), password: p });
+    if (error){ err.textContent = error.message; return; }
+    try{
+      await applySession(data.session);
+    }catch(ex){
+      err.textContent = "登录成功但读取档案失败：" + (ex.message||ex);
+      return;
+    }
+    if (!ME){ err.textContent = "没有对应的 profiles 行，请先按 README §4 建档。"; return; }
     err.textContent = "";
-    writeSession({u:acc.u, name:acc.name, role:acc.role, group:acc.group||"", title:acc.title||"", at:nowStr()});
-    note("登录", acc.u, "", roleName(acc.role));
-    persist();
-    toast(`欢迎，${acc.name}`);
-    boot();
+    note("登录", ME.u, "", roleName(ME.role));
+    toast(`欢迎，${ME.name}`);
+    await boot();
   });
   $("#lg-to-reg").addEventListener("click", showRegister);
-  $("#lg-guest").addEventListener("click", ()=>{
-    writeSession({u:"guest", name:"游客", role:"guest", group:"", title:"", at:nowStr()});
-    note("游客进入", "guest", "", "只读");
-    persist();
-    boot();
+  $("#lg-guest").addEventListener("click", async ()=>{
+    writeSession({id:null, u:"guest", username:"guest", name:"游客", role:"guest", group:"", dept:"", title:"", at:nowStr()});
+    await boot();
   });
 }
 
-function boot(){
+async function boot(){
   hideLogin();
-  if (!S.month) S.month = focusMonth();          /* 默认停在当前月 */
+  await loadData();
+  if (!S.month) S.month = focusMonth();
   const h = location.hash.replace("#","");
   if (VIEWS.includes(h)) S.view = h;
+  if (!isGuest() && CLOUD.ok) startRealtime();
+  else stopRealtime();
   render();
 }
 
@@ -3910,8 +4170,13 @@ function wireBoard(){
       const from = t.status;
       t.status = st;
       if (st==="已完成" && !t.done) t.done = today();
-      stamp(t); note("改状态", t.id, from, st);
-      persist(); render(); toast(`已移到「${st}」`);
+      stamp(t);
+      (async ()=>{
+        const ok = await saveTask(t);
+        if (!ok){ t.status = from; render(); return; }
+        note("改状态", t.id, from, st);
+        render(); toast(`已移到「${st}」`);
+      })();
     });
   });
 }
@@ -4137,8 +4402,20 @@ function personOptions(grp, sel){
     list.map(p=>`<option ${p.n===sel?"selected":""}>${esc(p.n)}</option>`).join("");
 }
 
+
+/* ---------- 任务详情 ---------- */
+function groupOptions(sel){
+  return DATA.groups.map(g=>`<option ${g.name===sel?"selected":""}>${esc(g.name)}</option>`).join("");
+}
+function personOptions(grp, sel){
+  const list = (DATA.people||[]).filter(p=>!grp || p.g===grp);
+  return `<option value="" ${!sel?"selected":""}>不指定（整组负责）</option>` +
+    list.map(p=>`<option ${p.n===sel?"selected":""}>${esc(p.n)}</option>`).join("");
+}
+
 function openNewTask(){
   if (isGuest()){ toast("游客不能新增任务"); return; }
+  if (!canWriteCloud()){ toast("云端不可写（未登录或离线）"); return; }
   const adm = isAdmin();
   const defStart = fmtDate(new Date(YEAR, focusMonth()-1, 1));
   const firstGrp = adm ? "" : (ME.group || "");
@@ -4167,7 +4444,7 @@ function openNewTask(){
   $("#nt-ogrp").addEventListener("change", e=>{
     $("#nt-oname").innerHTML = personOptions(e.target.value, "");
   });
-  $("#nt-save").addEventListener("click", ()=>{
+  $("#nt-save").addEventListener("click", async ()=>{
     const task = $("#nt-task").value.trim();
     if (!task){ toast("任务内容不能为空"); $("#nt-task").focus(); return; }
     const start = $("#nt-start").value || defStart;
@@ -4182,9 +4459,11 @@ function openNewTask(){
     };
     if (!applyStart(t, start)){ toast("开始时间无效"); return; }
     stamp(t);
+    const ok = await saveTask(t, {upsert:true});
+    if (!ok) return;
     S.tasks.push(t);
     note("新增任务", t.id, "—", `${t.task}${grpOwn ? " @ " + ownerText(t) : ""}`);
-    persist(); closeModal(); render();
+    closeModal(); render();
     toast(`已新增任务 #${t.id}${grpOwn ? "，负责 " + ownerText(t) : ""}`);
   });
 }
@@ -4235,7 +4514,7 @@ function openTask(id){
     $("#m-ogrp").addEventListener("change", e=>{
       $("#m-oname").innerHTML = personOptions(e.target.value, "");
     });
-    $("#m-save").addEventListener("click", ()=>{
+    $("#m-save").addEventListener("click", async ()=>{
       const from = t.status, fromOwner = ownerText(t), fromStart = t.start || fmtDate(startOf(t));
       const fromTask = [t.task, t.obj, t.grp, t.deliv, t.dep].join("|");
       t.status = $("#m-status").value;
@@ -4247,13 +4526,15 @@ function openTask(id){
       t.ownerGrp = $("#m-ogrp").value;
       t.ownerName = t.ownerGrp ? $("#m-oname").value : "";
       t.note = $("#m-note").value.trim();
+      stamp(t);
+      const ok = await saveTask(t);
+      if (!ok) return;
       if (fromTask !== [t.task, t.obj, t.grp, t.deliv, t.dep].join("|")) note("改任务内容", t.id, "", "已编辑");
       if (fromStart !== t.start && t.start) note("改开始时间", t.id, fromStart, t.start);
-      stamp(t);
       if (from !== t.status) note("改状态", t.id, from, t.status);
       if (fromOwner !== ownerText(t)) note("改负责人", t.id, fromOwner||"未分配", ownerText(t)||"未分配");
       note("更新详情", t.id, "", t.note ? "含备注" : "");
-      persist(); closeModal(); render(); toast("已保存");
+      closeModal(); render(); toast("已保存");
     });
     return;
   }
@@ -4272,16 +4553,18 @@ function openTask(id){
         <button class="btn ghost" data-close>取消</button>
         <button class="btn" id="m-save">保存</button>
       </div>`);
-    $("#m-save").addEventListener("click", ()=>{
+    $("#m-save").addEventListener("click", async ()=>{
       const from = t.status;
       t.status = $("#m-status").value;
       t.done = $("#m-done").value;
       if (t.status==="已完成" && !t.done) t.done = today();
       t.note = $("#m-note").value.trim();
       stamp(t);
+      const ok = await saveTask(t);
+      if (!ok) return;
       if (from !== t.status) note("改状态", t.id, from, t.status);
       note("更新详情", t.id, "", t.note ? "含备注" : "");
-      persist(); closeModal(); render(); toast("已保存");
+      closeModal(); render(); toast("已保存");
     });
     return;
   }
@@ -4302,41 +4585,44 @@ function openTask(id){
     <div class="modal-actions"><button class="btn ghost" data-close>关闭</button></div>`);
 }
 
-function claim(id){
+async function claim(id){
   const t = S.tasks.find(x=>x.id===id);
   if (!t) return;
   if (!canClaim(t)){ toast(isGuest()? "游客不能领取任务" : "这个任务已经分配或已完成"); return; }
+  if (!canWriteCloud()){ toast("云端不可写"); return; }
   t.ownerGrp = ME.group || ME.name;
   t.ownerName = "";
   if (t.status !== "已完成") t.status = "进行中";
   stamp(t);
+  const ok = await saveTask(t);
+  if (!ok) return;
   note("领取任务", t.id, "未分配", ownerText(t));
-  persist(); closeModal(); render(); toast(`已领取：${t.task.slice(0,12)}…`);
+  closeModal(); render(); toast(`已领取：${t.task.slice(0,12)}…`);
 }
 
 function openPwd(){
   if (isGuest()){ toast("游客没有账号密码"); return; }
+  if (!cloudConfigured()){ toast("尚未配置 Supabase"); return; }
   openModal(`
     <div class="modal-head"><span class="tag">账号</span><span class="mt">${esc(ME.name)} · ${esc(ME.title||"")}</span></div>
     <h2>修改密码</h2>
     <div class="form">
-      <label>当前密码<input id="pw-old" type="password" autocomplete="current-password"></label>
-      <label>新密码（至少 4 位）<input id="pw-new" type="password" autocomplete="new-password"></label>
+      <label>新密码（至少 6 位）<input id="pw-new" type="password" autocomplete="new-password"></label>
       <label>再输一次<input id="pw-new2" type="password" autocomplete="new-password"></label>
-      <div class="hint" style="margin-top:4px">密码只保存在本机浏览器，换设备需重新设置；忘记后可让管理员在浏览器里重置数据。</div>
+      <div class="hint" style="margin-top:4px">密码由 Supabase Auth 保管；修改后请牢记，管理员也可在控制台重置。</div>
     </div>
     <div class="modal-actions">
       <button class="btn ghost" data-close>取消</button>
       <button class="btn" id="pw-save">保存新密码</button>
     </div>`);
-  $("#pw-save").addEventListener("click", ()=>{
-    const old = $("#pw-old").value, a = $("#pw-new").value, b = $("#pw-new2").value;
-    if (hash(old) !== pwOf(ME.u)){ toast("当前密码不正确"); return; }
-    if (a.length < 4){ toast("新密码至少 4 位"); return; }
+  $("#pw-save").addEventListener("click", async ()=>{
+    const a = $("#pw-new").value, b = $("#pw-new2").value;
+    if (a.length < 6){ toast("新密码至少 6 位"); return; }
     if (a !== b){ toast("两次输入不一致"); return; }
-    S.pw[ME.u] = hash(a);
+    const { error } = await window.sb.auth.updateUser({ password: a });
+    if (error){ toast(error.message); return; }
     note("修改密码", ME.u, "", "");
-    persist(); closeModal(); toast("密码已更新");
+    closeModal(); toast("密码已更新");
   });
 }
 
@@ -4346,7 +4632,6 @@ function openModal(html){
   $(".dialog").addEventListener("click", e=>{
     e.stopPropagation();
     const btn = e.target.closest("[data-close]");
-    /* 注意：overlay 也带 data-close，且是 .dialog 的祖先，所以必须确认按钮在弹窗内部 */
     if (btn && btn.closest(".dialog")) closeModal();
   });
   document.body.classList.add("lock");
@@ -4363,7 +4648,7 @@ function toast(msg){
   if (!el) return;
   el.textContent = msg; el.classList.add("on");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(()=> el.classList.remove("on"), 1800);
+  toastTimer = setTimeout(()=> el.classList.remove("on"), 2200);
 }
 
 /* ---------- 事件 ---------- */
@@ -4371,15 +4656,22 @@ document.addEventListener("click", e=>{
   const go = e.target.closest("[data-goto]");
   if (go){ S.view = go.dataset.goto; location.hash = S.view; render(); return; }
   const tab = e.target.closest(".tab");
-  if (tab){ S.view = tab.dataset.view; location.hash = S.view; render(); return; }
+  if (tab){ S.view = tab.dataset.view; location.hash = S.view; persist(); render(); return; }
   const chip = e.target.closest(".mchip");
   if (chip){ S.month = Number(chip.dataset.month); persist(); if (S.view!=="gantt") S.view="board"; render(); return; }
   if (e.target.closest("[data-logout]")){
-    const nm = ME && ME.name;
-    if (ME) note("退出登录", nm, "", "");
-    persist(); clearSession(); toast("已退出"); render(); return;
+    (async ()=>{
+      const nm = ME && ME.name;
+      stopRealtime();
+      if (cloudConfigured()){ try{ await window.sb.auth.signOut(); }catch(ex){} }
+      if (ME && ME.role!=="guest") note("退出登录", nm, "", "");
+      clearSession();
+      toast("已退出");
+      showLogin();
+    })();
+    return;
   }
-  if (e.target.closest("[data-login]")){ clearSession(); render(); return; }
+  if (e.target.closest("[data-login]")){ clearSession(); showLogin(); return; }
   const cl = e.target.closest("[data-claim]");
   if (cl){ e.stopPropagation(); claim(Number(cl.dataset.claim)); return; }
   if (e.target.closest("[data-pwd]")){ openPwd(); return; }
@@ -4400,87 +4692,120 @@ document.addEventListener("change", e=>{
     const from = t.status;
     t.status = e.target.value;
     if (t.status==="已完成" && !t.done) t.done = today();
-    stamp(t); note("改状态", t.id, from, t.status);
-    persist(); render(); toast("状态已更新");
+    stamp(t);
+    (async ()=>{
+      const ok = await saveTask(t);
+      if (!ok){ t.status = from; render(); return; }
+      note("改状态", t.id, from, t.status);
+      render(); toast("状态已更新");
+    })();
     return;
   }
   const ms = e.target.dataset.mileStatus;
   if (ms){
-    if (!canManage()){ toast("仅管理员可改验收状态"); render(); return; }
+    if (!canManage()){ toast("只有管理员可以改"); render(); return; }
     const m = S.miles.find(x=>x.id===Number(ms));
-    if (m){ const from=m.status; m.status = e.target.value; note("改验收状态", m.name, from, m.status); persist(); render(); toast("状态已更新"); }
+    if (!m) return;
+    const from=m.status; m.status = e.target.value;
+    (async ()=>{
+      const ok = await saveMile(m);
+      if (!ok){ m.status=from; render(); return; }
+      note("改验收状态", m.name, from, m.status); render(); toast("状态已更新");
+    })();
     return;
   }
   const ps = e.target.dataset.partStatus;
   if (ps){
-    if (!canManage()){ toast("仅管理员可改配件状态"); render(); return; }
+    if (!canManage()){ toast("只有管理员可以改"); render(); return; }
     const p = S.parts.find(x=>x.id===Number(ps));
-    if (p){ const from=p.status; p.status = e.target.value; note("改配件状态", p.name, from, p.status); persist(); render(); toast("状态已更新"); }
+    if (!p) return;
+    const from=p.status; p.status = e.target.value;
+    (async ()=>{
+      const ok = await savePart(p);
+      if (!ok){ p.status=from; render(); return; }
+      note("改配件状态", p.name, from, p.status); render(); toast("状态已更新");
+    })();
     return;
   }
   const rs = e.target.dataset.riskStatus;
   if (rs){
-    if (!canManage()){ toast("仅管理员可改风险状态"); render(); return; }
+    if (!canManage()){ toast("只有管理员可以改"); render(); return; }
     const r = S.risks.find(x=>x.id===Number(rs));
-    if (r){ const from=r.status; r.status = e.target.value; note("改风险状态", r.name, from, r.status); persist(); render(); toast("状态已更新"); }
+    if (!r) return;
+    const from=r.status; r.status = e.target.value;
+    (async ()=>{
+      const ok = await saveRisk(r);
+      if (!ok){ r.status=from; render(); return; }
+      note("改风险状态", r.name, from, r.status); render(); toast("状态已更新");
+    })();
   }
 });
 
-document.addEventListener("keydown", e=>{ if (e.key==="Escape") closeModal(); });
-
-/* ---------- 导出 / 导入 / 重置 ---------- */
-$("#btn-export").addEventListener("click", ()=>{
-  const payload = {
-    app:"SNM-2027-task-manager", version:2, exportedAt:new Date().toISOString(),
-    month:S.month, refDate:S.refDate, audit:S.audit,
-    tasks:S.tasks.map(t=>({id:t.id,status:t.status,ownerGrp:t.ownerGrp,ownerName:t.ownerName,done:t.done,note:t.note,week:t.week,start:t.start,month:t.month,by:t.by,at:t.at})),
-    pw:S.pw,
-    users:S.users,
-    miles:S.miles.map(m=>({id:m.id,status:m.status})),
-    parts:S.parts.map(p=>({id:p.id,status:p.status})),
-    risks:S.risks.map(r=>({id:r.id,status:r.status}))
-  };
-  const blob = new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
+$("#btn-export").addEventListener("click", async ()=>{
+  let payload;
+  if (cloudConfigured() && CLOUD.ok){
+    try{
+      const [tRes, mRes, pRes, rRes, aRes] = await Promise.all([
+        window.sb.from("tasks").select("*").order("id"),
+        window.sb.from("milestones").select("*").order("id"),
+        window.sb.from("parts").select("*").order("id"),
+        window.sb.from("risks").select("*").order("id"),
+        window.sb.from("audit").select("*").order("at",{ascending:false}).limit(500)
+      ]);
+      payload = {
+        exportedAt: new Date().toISOString(),
+        source: "supabase",
+        tasks: tRes.data, miles: mRes.data, parts: pRes.data, risks: rRes.data, audit: aRes.data
+      };
+    }catch(ex){
+      toast("导出云端失败，改导出内存快照");
+      payload = null;
+    }
+  }
+  if (!payload){
+    payload = {
+      exportedAt: new Date().toISOString(),
+      source: "memory",
+      month:S.month, refDate:S.refDate, audit:S.audit,
+      tasks:S.tasks, miles:S.miles, parts:S.parts, risks:S.risks
+    };
+  }
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {type:"application/json"});
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = `SNM-2027-任务进度-${today()}.json`;
+  a.download = `fenlink-tm-2027-${localDate()}.json`;
   a.click();
   URL.revokeObjectURL(a.href);
-  toast("已导出进度 JSON");
+  toast("已导出 JSON");
 });
 
-$("#btn-import").addEventListener("click", ()=>{
-  if (isGuest()){ toast("游客不能导入数据"); return; }
-  $("#file").click();
-});
+$("#btn-import").addEventListener("click", ()=> $("#file").click());
 $("#file").addEventListener("change", e=>{
-  const file = e.target.files[0];
+  const file = e.target.files && e.target.files[0];
   if (!file) return;
+  if (!isAdmin() || !canWriteCloud()){
+    toast("导入仅管理员且需云端可写"); e.target.value=""; return;
+  }
   const reader = new FileReader();
-  reader.onload = () => {
+  reader.onload = async ()=>{
     try{
       const raw = JSON.parse(reader.result);
-      if (!raw || !raw.tasks) throw new Error("格式不对");
-      const mt = new Map(S.tasks.map(x=>[x.id,x]));
-      raw.tasks.forEach(r=>{ const t = mt.get(r.id); if(t){
-        t.status=r.status||t.status; t.done=r.done||"";
-        if (r.ownerGrp !== undefined){ t.ownerGrp=r.ownerGrp||""; t.ownerName=r.ownerName||""; }
-        else if (r.owner){ if (String(r.owner).endsWith("组")) t.ownerGrp=r.owner; else t.ownerName=r.owner; }
-        t.note=r.note||""; t.week=r.week||t.week; t.start=r.start||t.start; t.by=r.by||""; t.at=r.at||"";
-      }});
-      const mm = new Map(S.miles.map(x=>[x.id,x]));
-      (raw.miles||[]).forEach(r=>{ const m = mm.get(r.id); if(m) m.status=r.status||m.status; });
-      const mp = new Map(S.parts.map(x=>[x.id,x]));
-      (raw.parts||[]).forEach(r=>{ const p = mp.get(r.id); if(p) p.status=r.status||p.status; });
-      const mr = new Map(S.risks.map(x=>[x.id,x]));
-      (raw.risks||[]).forEach(r=>{ const x = mr.get(r.id); if(x) x.status=r.status||x.status; });
-      if (raw.month) S.month = raw.month;
-      if (Array.isArray(raw.users)) S.users = mergeUsers(raw.users);
-      if (raw.pw && typeof raw.pw === "object") S.pw = raw.pw;
-      if (raw.refDate) S.refDate = raw.refDate;
-      if (Array.isArray(raw.audit)) S.audit = raw.audit.concat(S.audit).slice(0,300);
-      note("导入数据", file.name, "", `${raw.tasks.length} 条任务`);
-      persist(); render(); toast("已导入 " + raw.tasks.length + " 条任务进度");
+      const tasks = raw.tasks || [];
+      let n = 0;
+      for (const r of tasks){
+        const t = mapTaskRow(r);
+        const local = S.tasks.find(x=>x.id===t.id);
+        if (local){
+          Object.assign(local, t);
+          if (await saveTask(local)) n++;
+        } else {
+          if (await saveTask(t, {upsert:true})){ S.tasks.push(t); n++; }
+        }
+      }
+      note("导入数据", file.name, "", `${n} 条任务`);
+      await loadData();
+      render();
+      toast("已导入并写回云端 " + n + " 条任务");
     }catch(err){ toast("导入失败：文件格式不正确"); }
     e.target.value = "";
   };
@@ -4488,24 +4813,50 @@ $("#file").addEventListener("change", e=>{
 });
 
 $("#btn-reset").addEventListener("click", ()=>{
-  if (!isAdmin()){ toast("只有管理员可以重置数据"); return; }
-  if (!confirm("确定清空本机保存的全部进度、备注与操作记录？此操作不可撤销。")) return;
-  localStorage.removeItem(STORE);
-  location.reload();
+  if (!isAdmin()){ toast("只有管理员可以操作"); return; }
+  toast("已取消本地一键清空。如需重置请在 Supabase 控制台处理，或重新执行 seed。");
 });
 
 window.addEventListener("hashchange", ()=>{
   const h = location.hash.replace("#","");
-  if (VIEWS.includes(h) && h!==S.view){ S.view = h; render(); }
+  if (VIEWS.includes(h) && h!==S.view){ S.view = h; persist(); render(); }
+});
+
+window.addEventListener("offline", ()=> setOffline("浏览器离线"));
+window.addEventListener("online", ()=>{
+  if (cloudConfigured()) clearOffline();
 });
 
 /* ---------- 启动 ---------- */
-(function init(){
+(async function init(){
   const h = location.hash.replace("#","");
   if (VIEWS.includes(h)) S.view = h;
+
+  // 等 SDK；占位符未替换时也不阻塞 UI
+  await waitSb(8000);
+  CLOUD.ready = true;
+  if (!cloudConfigured()){
+    setOffline("尚未配置 Project URL / anon key，请检查 template.html 中的 SUPABASE_URL / SUPABASE_ANON_KEY");
+  } else {
+    try{
+      const { data:{ session } } = await window.sb.auth.getSession();
+      if (session) await applySession(session);
+      window.sb.auth.onAuthStateChange(async (event, session)=>{
+        if (event === "SIGNED_OUT"){ ME = null; stopRealtime(); }
+        else if (session){
+          try{ await applySession(session); }catch(ex){ console.warn(ex); }
+        }
+      });
+      clearOffline();
+    }catch(ex){
+      setOffline("Auth 初始化失败：" + (ex.message||ex));
+    }
+  }
+
   if (!ME){ showLogin(); return; }
-  boot();
+  await boot();
 })();
+
 </script>
 </body>
 </html>
